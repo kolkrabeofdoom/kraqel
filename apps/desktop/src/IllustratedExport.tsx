@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { DocumentNode, ProjectId } from "@kraqel/domain";
 import {
   KraqelCommandError,
@@ -21,6 +22,49 @@ function invalidAltText(text: string) {
 
 function invalidCaption(text: string | null) {
   return Array.from(text ?? "").length > 1200;
+}
+
+function ImageOrderButtons({
+  label,
+  position,
+  count,
+  onMove,
+}: {
+  label: string;
+  position: number;
+  count: number;
+  onMove: (direction: -1 | 1) => void;
+}) {
+  const up = useRef<HTMLButtonElement>(null);
+  const down = useRef<HTMLButtonElement>(null);
+  function reorder(direction: -1 | 1) {
+    flushSync(() => onMove(direction));
+    const [current, other] =
+      direction === -1 ? [up.current, down.current] : [down.current, up.current];
+    (current?.disabled ? other : current)?.focus();
+  }
+  return (
+    <>
+      <button
+        type="button"
+        ref={up}
+        disabled={position === 0}
+        aria-label={`${label} nach oben`}
+        onClick={() => reorder(-1)}
+      >
+        Nach oben
+      </button>
+      <button
+        type="button"
+        ref={down}
+        disabled={position === count - 1}
+        aria-label={`${label} nach unten`}
+        onClick={() => reorder(1)}
+      >
+        Nach unten
+      </button>
+    </>
+  );
 }
 
 export function IllustratedExport({
@@ -231,22 +275,12 @@ export function IllustratedExport({
                             </p>
                           )}
                           <p>Bild {position + 1} am Szenenende</p>
-                          <button
-                            type="button"
-                            disabled={position === 0}
-                            aria-label={`${asset.title} in ${scene.title || "Ohne Titel"} nach oben`}
-                            onClick={() => move(item, -1)}
-                          >
-                            Nach oben
-                          </button>
-                          <button
-                            type="button"
-                            disabled={position === selected.length - 1}
-                            aria-label={`${asset.title} in ${scene.title || "Ohne Titel"} nach unten`}
-                            onClick={() => move(item, 1)}
-                          >
-                            Nach unten
-                          </button>
+                          <ImageOrderButtons
+                            label={`${asset.title} in ${scene.title || "Ohne Titel"}`}
+                            position={position}
+                            count={selected.length}
+                            onMove={(direction) => move(item, direction)}
+                          />
                         </>
                       ) : null}
                     </div>

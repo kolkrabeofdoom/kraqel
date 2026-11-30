@@ -286,7 +286,9 @@ Datenschutzziel bleibt unverändert.
      - [x] Drehbuchrollen, A4-Profil, Schriftauswahlprüfung und Format-/Importrichtungen fachlich
            entscheiden
      - [x] Versioniertes Drehbuchmodell, lokale Schriftprüfung und A4-Renderer umsetzen.
-     - [ ] Drehbuchkriterien DB-01 bis DB-08 vollständig abnehmen.
+     - [ ] Formale Gesamtabnahme der Drehbuchkriterien DB-01 bis DB-08. Die funktionalen Kriterien
+           sind im vereinbarten Umfang belegt. Die drehbuchspezifische Sprachausgabeprüfung ist
+           zurückgestellt.
            [Einzelnachweise und offene Grenzen](docs/testing/F08_M3_ACCEPTANCE_MATRIX.md#stand-der-drehbuchkriterien)
        - [x] Leere Szene im installierten Studio umwandeln, die Umwandlung rückgängig machen und
              wiederholen. Drehbuchmodus und stabile Kennungen nach Prozessneustart prüfen.
@@ -299,8 +301,8 @@ Datenschutzziel bleibt unverändert.
      - [x] Funktionalen nativen Gesamtlauf M3-G01 mit 100 Szenen/50 Bildern, Neustart,
            Backup/Recovery, Snapshot-Neuimport, Umbenennung, Backlinks und sichtbaren Assetfehlern
            durchführen (KQ-067)
-     - [ ] Unabhängigen Desktop-Netzverkehrs-/Offline-Gesamtnachweis, assistive Vollabnahme und
-           verbleibende native Medien-CRUD-Prüfungen gemäß Matrix ergänzen
+     - [ ] Unabhängigen Desktop-Netzverkehrs-/Offline-Gesamtnachweis und assistive Vollabnahme gemäß
+           Matrix ergänzen
        - [x] ETW-Netzmessung mit App-/WebView2-Zuordnung und Kontrollen durchführen; öffentlicher
              WebView2-Verkehr gefunden, keine bestandene Netzfreigabe (KQ-068)
        - [x] Native CRUD-Teilprüfung und Rust-Datei-/Referenztest ergänzen; Status-/Fehleransagen
@@ -588,7 +590,8 @@ Datenschutzziel bleibt unverändert.
    - [x] Erzwungene Speicherfehleransage und „Bewegung reduzieren“ abnehmen
    - [x] Bewusst unsignierten NSIS-Releasepfad mit Offline-WebView2, Prüfsumme und Buildmanifest
          lokal abnehmen
-   - [ ] Installer später auf einem weiteren Windows-Rechner gegenprüfen
+   - [ ] Installer später auf einem zweiten physischen Windows-Rechner gegenprüfen. Die
+         Offline-Neuinstallation im Windows-Gast ist für den dokumentierten Kandidaten belegt.
    - [x] Privaten GitHub-Releaseentwurf, Rückdownload sowie isolierte Installation und
          Deinstallation abnehmen
    - [x] Geprüftes Artefakt als `v0.1.0-alpha.1`-Prerelease veröffentlichen

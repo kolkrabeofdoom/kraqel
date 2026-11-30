@@ -28,6 +28,7 @@ export function Exports({
 }) {
   const [busy, setBusy] = useState<ExportFormat | "roundtrip" | "screenplay" | null>(null);
   const [sceneIds, setSceneIds] = useState<EntityId[]>([]);
+  const selectedSceneIds = new Set(sceneIds);
   const [openingDirectory, setOpeningDirectory] = useState(false);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,26 +103,55 @@ export function Exports({
       </div>
       <article>
         <h3>Drehbuch als A4-PDF</h3>
-        <fieldset className="checkbox-grid" disabled={busy !== null}>
+        <fieldset disabled={busy !== null}>
           <legend>Drehbuchszenen auswählen</legend>
-          {buildDocumentTree(documents).flatMap((chapter) =>
-            chapter.children.map((scene) => (
-              <label key={scene.id}>
-                <input
-                  type="checkbox"
-                  checked={sceneIds.includes(scene.id)}
-                  onChange={(event) =>
-                    setSceneIds(
-                      event.target.checked
-                        ? [...sceneIds, scene.id]
-                        : sceneIds.filter((id) => id !== scene.id),
-                    )
-                  }
-                />
-                {chapter.title || "Ohne Kapiteltitel"} · {scene.title || "Ohne Szenentitel"}
-              </label>
-            )),
-          )}
+          {buildDocumentTree(documents)
+            .filter((chapter) => chapter.children.length > 0)
+            .map((chapter) => {
+              const ids = new Set(chapter.children.map((scene) => scene.id));
+              const selected = chapter.children.filter((scene) =>
+                selectedSceneIds.has(scene.id),
+              ).length;
+              return (
+                <fieldset key={chapter.id} className="checkbox-grid">
+                  <legend>{chapter.title || "Ohne Kapiteltitel"}</legend>
+                  <label className="screenplay-chapter-choice">
+                    <input
+                      type="checkbox"
+                      checked={selected === ids.size}
+                      ref={(input) => {
+                        if (input) input.indeterminate = selected > 0 && selected < ids.size;
+                      }}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setSceneIds((previous) => {
+                          const other = previous.filter((id) => !ids.has(id));
+                          return checked ? [...other, ...ids] : other;
+                        });
+                      }}
+                    />
+                    Alle Szenen dieses Kapitels
+                  </label>
+                  {chapter.children.map((scene) => (
+                    <label key={scene.id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedSceneIds.has(scene.id)}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setSceneIds((previous) =>
+                            checked
+                              ? [...previous, scene.id]
+                              : previous.filter((id) => id !== scene.id),
+                          );
+                        }}
+                      />
+                      {scene.title || "Ohne Szenentitel"}
+                    </label>
+                  ))}
+                </fieldset>
+              );
+            })}
         </fieldset>
         <p>
           {sceneIds.length} Szenen ausgewählt. Gedruckt werden ihre Rollenabsätze in

@@ -76,10 +76,25 @@ test("Drehbuchrollen bleiben nach Autosave und Wiederöffnen über die Tastatur 
   expect(await firstBlock.innerHTML()).toBe(opening);
   await page.getByRole("button", { name: "Rückgängig" }).click();
   await expect(editor.locator("[data-kraqel-role]")).toHaveCount(6);
+  const outline = page.locator(".tree-chapter").filter({ hasText: "Kapitel 1" });
+  await outline.getByRole("button", { name: "Neue Szene in Kapitel 1" }).click();
+  await expect(page.getByRole("textbox", { name: "Text von Szene 2" })).toBeVisible();
+  await outline.getByRole("button", { name: "Szene 1", exact: true }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const print = page.getByRole("button", { name: "Drehbuch-PDF erzeugen" });
   await expect(print).toBeDisabled();
-  await page.getByRole("group", { name: "Drehbuchszenen auswählen" }).getByRole("checkbox").check();
+  const scenes = page.getByRole("group", { name: "Drehbuchszenen auswählen" });
+  const chapter = scenes.getByRole("checkbox", { name: "Alle Szenen dieses Kapitels" });
+  const scene = scenes.getByRole("checkbox", { name: "Szene 1", exact: true });
+  const prose = scenes.getByRole("checkbox", { name: "Szene 2", exact: true });
+  await chapter.press("Space");
+  await expect(scene).toBeChecked();
+  await expect(prose).toBeChecked();
+  await chapter.press("Space");
+  await expect(print).toBeDisabled();
+  await scene.press("Space");
+  await expect(chapter).toBeChecked({ indeterminate: true });
+  await expect(prose).not.toBeChecked();
   await print.click();
   await expect(page.getByRole("status")).toContainText("drehbuch.pdf");
 

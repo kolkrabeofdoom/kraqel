@@ -970,6 +970,10 @@ button.scene-button.active {
   gap: 0.45rem;
 }
 
+.screenplay-chapter-choice {
+  grid-column: 1 / -1;
+}
+
 .checkbox-grid input {
   width: auto;
 }

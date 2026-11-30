@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Studio-Export · 30. November 2026.** Für eine Drehbuch-PDF können alle Szenen eines Kapitels
+gemeinsam ausgewählt und einzeln wieder abgewählt werden. Das Kapitelkästchen zeigt eine Teilauswahl
+an. Im bebilderten Export bleibt der Tastaturfokus beim Verschieben am Listenrand beim selben Bild.
+Beide Bedienwege laufen im Studio und verwenden die vorhandenen lokalen Exportbefehle.
+[Abnahmematrix](testing/F08_M3_ACCEPTANCE_MATRIX.md#stand-der-drehbuchkriterien)
+
 **Drehbuchbearbeitung · 27. November 2026.** In der installierten Windows-Fassung aus `df2ee4ca165f`
 behielt eine leere synthetische Szene bei Umwandlung, Rückgängig, Wiederholen und Neustart ihre
 Kennung und Zuordnung. Gespeichert wurde ein einzelner leerer Szenenkopf. Bei zwei ungültigen
