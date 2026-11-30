@@ -122,6 +122,8 @@ test("Drehbuchrollen bleiben nach Autosave und Wiederöffnen über die Tastatur 
   await expect(editor.locator("[data-kraqel-role=transition]")).toHaveText(
     "Schwarzblende im Archiv.",
   );
+  await expect(page.getByText(/Die gespeicherte Szene hat eine andere Revision/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Speichern erneut versuchen" })).toHaveCount(0);
   const activeScene = page.locator('.scene-row[aria-selected="true"]');
   await activeScene.getByRole("button", { name: "Löschen", exact: true }).press("Enter");
   await activeScene.getByRole("button", { name: "Löschen bestätigen", exact: true }).press("Enter");
@@ -217,6 +219,12 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
   await expect(
     secondChapter.getByRole("button", { name: "Zwischenspiel nach oben" }),
   ).toBeEnabled();
+
+  await secondChapter.getByRole("button", { name: "Kapitel 2 nach oben" }).click();
+  await expect(page.locator(".tree-chapter").first()).toContainText("Kapitel 2");
+  await page.getByRole("button", { name: "Projektübersicht" }).click();
+  await page.getByRole("button", { name: new RegExp(`${projectName}.*Öffnen`) }).click();
+  await expect(page.getByRole("textbox", { name: "Text von Szene 2" })).toBeVisible();
 
   const sceneToDelete = secondChapter.locator(".scene-row").filter({ hasText: "Szene 2" });
   const remove = sceneToDelete.getByRole("button", { name: "Löschen", exact: true });

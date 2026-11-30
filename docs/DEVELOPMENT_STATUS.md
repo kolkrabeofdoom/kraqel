@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio: Szenenöffnung und Autosave · 30. November 2026.** Beim Öffnen eines Projekts wählt das
+Studio die erste Szene in der sichtbaren Kapitel- und Szenenreihenfolge. Nach einem vorübergehenden
+Speicherfehler lässt sich der offene Entwurf per Tastatur erneut speichern. Meldet der Datendienst
+einen Revisionskonflikt, bleibt der Entwurf geöffnet und die gespeicherte Fassung geschützt. Die
+bestehenden lokalen Bedienläufe prüfen die Wiederholung, einen Konflikt zwischen zwei Sitzungen und
+das Wiederöffnen nach dem Umsortieren mit synthetischen Daten.
+
 **Manuskriptbaum: Verschieben und Kapitel löschen · 30. November 2026.** Während die neue
 Reihenfolge gespeichert wird, sind die Pfeile der betroffenen Geschwisterliste gesperrt. Andere
 Kapitel lassen sich weiter sortieren. Die Löschbestätigung nennt die Anzahl der enthaltenen Szenen.

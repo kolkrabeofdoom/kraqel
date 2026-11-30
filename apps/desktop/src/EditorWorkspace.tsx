@@ -17,6 +17,7 @@ import {
   deleteDocument,
   importTextDocument,
   importDocxDocument,
+  KraqelCommandError,
   loadDocument,
   renameDocument,
   reorderDocuments,
@@ -94,8 +95,9 @@ const navigationGroups: readonly {
 
 export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspaceProps) {
   const [workspace, setWorkspace] = useState(initialWorkspace);
+  const tree = useMemo(() => buildDocumentTree(workspace.documents), [workspace.documents]);
   const [activeId, setActiveId] = useState<EntityId | null>(
-    firstSceneId(initialWorkspace.documents),
+    () => tree.find((chapter) => chapter.children.length > 0)?.children[0]?.id ?? null,
   );
   const [stored, setStored] = useState<StoredDocument | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -135,7 +137,6 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   useEffect(() => {
     if (docxChapter) docxHeading.current?.focus();
   }, [docxChapter]);
-  const tree = useMemo(() => buildDocumentTree(workspace.documents), [workspace.documents]);
 
   const manuscriptOpen = view === "manuscript";
   useEffect(() => {
@@ -807,13 +808,20 @@ function RichTextEditor({
   readonly pendingSave: React.RefObject<(() => Promise<boolean>) | null>;
 }) {
   const [status, setStatus] = useState<AutosaveStatus>("saved");
+  const [revisionConflict, setRevisionConflict] = useState(false);
   const [wordCount, setWordCount] = useState(countWords(stored.plainText));
   const [focusMode, setFocusMode] = useState(false);
   const persist = useCallback(
     async (content: EditorDocument, revision: number) => {
-      const nextRevision = await saveDocument(projectId, stored.node.id, revision, content);
-      onRevision(stored.node.id, nextRevision);
-      return nextRevision;
+      try {
+        const nextRevision = await saveDocument(projectId, stored.node.id, revision, content);
+        setRevisionConflict(false);
+        onRevision(stored.node.id, nextRevision);
+        return nextRevision;
+      } catch (cause) {
+        setRevisionConflict(cause instanceof KraqelCommandError && cause.code === "CONFLICT");
+        throw cause;
+      }
     },
     [onRevision, projectId, stored.node.id],
   );
@@ -880,6 +888,22 @@ function RichTextEditor({
           <span className={`save-status ${status}`} role="status" aria-live="polite">
             {statusLabel(status)}
           </span>
+          {status === "error" &&
+            (revisionConflict ? (
+              <span>
+                Die gespeicherte Szene hat eine andere Revision. Dein Entwurf bleibt hier geöffnet.
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  editor?.commands.focus();
+                  void autosave.flush();
+                }}
+              >
+                Speichern erneut versuchen
+              </button>
+            ))}
         </div>
       </div>
       <div className="editor-toolbar" role="toolbar" aria-label="Textformatierung">
@@ -917,10 +941,6 @@ function RichTextEditor({
       <EditorContent editor={editor} className="tiptap-surface" />
     </div>
   );
-}
-
-function firstSceneId(documents: readonly DocumentNode[]): EntityId | null {
-  return documents.find(({ kind }) => kind === "scene")?.id ?? null;
 }
 
 function chapterCount(documents: readonly DocumentNode[]): number {

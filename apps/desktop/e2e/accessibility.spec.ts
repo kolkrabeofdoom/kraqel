@@ -138,7 +138,7 @@ test("Kernansichten haben keine schwerwiegenden automatisiert erkennbaren Verst�
   await expectNoSeriousAccessibilityViolations(page);
 });
 
-test("Speicherfehler bleibt hörbar sichtbar und eine neue Bearbeitung wird erneut gespeichert", async ({
+test("Speicherfehler lässt sich per Tastatur oder durch Weiterschreiben beheben", async ({
   page,
 }) => {
   const failedText = "Der erste Speicherflug scheitert kontrolliert.";
@@ -161,7 +161,23 @@ test("Speicherfehler bleibt hörbar sichtbar und eine neue Bearbeitung wird erne
     )
     .toBe(false);
 
-  await editor.pressSequentially(recoveredText);
+  await page.getByRole("button", { name: "Speichern erneut versuchen" }).press("Enter");
+  await expect(saveStatus).toHaveText("Gespeichert");
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveText(failedText);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (text) => localStorage.getItem("kraqel-e2e-command-state-v1")?.includes(text),
+        failedText,
+      ),
+    )
+    .toBe(true);
+  await page.evaluate(() => localStorage.setItem("kraqel-e2e-fail-next-save-v1", "1"));
+  await editor.press("End");
+  await editor.pressSequentially(" ");
+  await expect(saveStatus).toHaveText("Speichern fehlgeschlagen");
+  await editor.pressSequentially(recoveredText.trimStart());
   await expect(saveStatus).toHaveText("Ungespeichert");
   await expect(saveStatus).toHaveText("Gespeichert", { timeout: 5_000 });
   await expect

@@ -427,7 +427,14 @@ function execute(
     }
     case "save_editor_scene": {
       const current = findStoredDocument(findProject(state, payload.projectId), payload.documentId);
-      if (current.node.revision !== payload.expectedRevision) throw new Error("Revision conflict");
+      if (current.node.revision !== payload.expectedRevision)
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Revision conflict",
+          retryable: false,
+        };
       current.content = structuredClone(payload.content) as EditorDocument;
       current.plainText = plainTextFromDocument(current.content);
       current.node = { ...current.node, revision: current.node.revision + 1 };
