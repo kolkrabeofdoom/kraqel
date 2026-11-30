@@ -131,6 +131,11 @@ test("Drehbuchrollen bleiben nach Autosave und Wiederöffnen über die Tastatur 
   await expect(editor.locator("[data-kraqel-role=transition]")).toHaveText(
     "Schwarzblende im Archiv.",
   );
+  await page.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
+  await page.getByRole("button", { name: "Szene schließen und Baum aktualisieren" }).click();
+  await expect(editor.locator("[data-kraqel-role=transition]")).toHaveText(
+    "Schwarzblende im Archiv.",
+  );
   const saveCopy = page.getByRole("button", { name: "Entwurf als eigene Szene speichern" });
   await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-fail-draft-copy", "1"));
   await saveCopy.press("Enter");
@@ -250,6 +255,57 @@ test("Eine inzwischen bearbeitete Konfliktkopie bleibt bei der ausdrücklichen Z
   await expect(
     other.getByRole("textbox", { name: "Text von Szene 1 (Entwurf 2)", exact: true }),
   ).toHaveText(continuedText);
+});
+
+test("Manuelle Baumaktualisierung erhält Titelentwürfe und lädt eine extern geänderte Szene", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Projektname").fill("Gemeinsamer Manuskriptbaum");
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  const editor = page.getByRole("textbox", { name: "Text von Szene 1", exact: true });
+  await expect(editor).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: /Gemeinsamer Manuskriptbaum.*Öffnen/ }).click();
+  const firstTitle = "Kapitel 1";
+  const externalTitle = "Fassung vom Lektorat";
+  const localTitle = "Fassung für den Satz";
+  for (const session of [page, other]) {
+    const row = session.locator(".chapter-row");
+    await row.getByRole("button", { name: "Umbenennen" }).click();
+    await session
+      .getByLabel(`Neuer Titel für ${firstTitle}`)
+      .fill(session === page ? localTitle : externalTitle);
+  }
+  await other
+    .locator(".tree-node-edit")
+    .getByRole("button", { name: "Speichern", exact: true })
+    .click();
+  await expect(
+    other.locator(".chapter-row").getByText(externalTitle, { exact: true }),
+  ).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Manuskriptbaum aktualisieren" });
+  await refresh.click();
+  const titleForm = page.locator(".tree-node-edit");
+  await expect(titleForm.getByRole("textbox")).toHaveValue(localTitle);
+  const saveTitle = titleForm.getByRole("button", { name: "Speichern", exact: true });
+  await expect(saveTitle).toBeDisabled();
+  await titleForm.getByRole("button", { name: "Aktuellen Titel als Grundlage verwenden" }).click();
+  await saveTitle.click();
+  await expect(page.locator(".chapter-row").getByText(localTitle, { exact: true })).toBeVisible();
+
+  const newerText = "Die neue gespeicherte Szene aus der zweiten Sitzung.";
+  await other.getByRole("textbox", { name: "Text von Szene 1", exact: true }).fill(newerText);
+  await other.getByRole("button", { name: "Projektübersicht" }).click();
+  await refresh.click();
+  const closeScene = page.getByRole("button", { name: "Szene schließen und Baum aktualisieren" });
+  await expect(closeScene).toBeVisible();
+  await expect(editor).toHaveText("");
+  await closeScene.click();
+  await expect(editor).toHaveCount(0);
+  await page.getByRole("button", { name: "Szene 1", exact: true }).click();
+  await expect(editor).toHaveText(newerText);
 });
 
 test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent", async ({

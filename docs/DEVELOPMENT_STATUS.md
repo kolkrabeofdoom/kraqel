@@ -1,5 +1,16 @@
 # Entwicklungsstatus
 
+**Studio: Gliederung im offenen Projekt aktualisieren · 30. November 2026.** „Manuskriptbaum
+aktualisieren“ liest den lokalen Baum auch unabhängig von einer Konfliktkopie. Bei extern geänderter
+oder entfernter aktiver Szene bleibt ihr Text im Editor. „Szene schließen und Baum aktualisieren“
+verwendet die vorhandene Speicherprüfung; ein Speicherfehler lässt den Entwurf offen. Nach
+erfolgreichem Schließen ist die aktuelle Szene im selben Projekt neu auswählbar. Ändert sich der
+Titel einer anderen Zeile während der Umbenennung, bleibt die Eingabe erhalten und erfordert vor dem
+Speichern die ausdrückliche Übernahme des aktuellen Titels als Grundlage. Würde der Abruf eine
+bearbeitete Titelzeile entfernen oder in ein anderes Kapitel verschieben, bleibt die Gliederung bis
+zum Abschluss der Umbenennung stehen. Der Konflikt- und der Aktualisierungslauf verwenden
+synthetische Projekte mit zwei Sitzungen.
+
 **Studio: Manuskriptbaum nach einer Konfliktkopie · 30. November 2026.** Nach bestätigter Anlage
 oder Wiederbestätigung einer Konfliktkopie öffnet das Studio die Kopie und lädt die Gliederung über
 eine schreibgeschützte SQLite-Verbindung. Der Abruf liefert ausschließlich Baumknoten. Bei einem

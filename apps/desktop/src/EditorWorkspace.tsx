@@ -11,7 +11,7 @@ import {
   type DocumentTreeNode,
   type EditorDocument,
 } from "@kraqel/editor";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createDocument,
   deleteDocument,
@@ -96,7 +96,10 @@ const navigationGroups: readonly {
   },
 ];
 
-type StudioWorkspace = Workspace & { readonly outlineRead?: "pending" | "failed" | "sceneChanged" };
+type StudioWorkspace = Workspace & {
+  readonly outlineRead?: "pending" | "failed" | "sceneChanged" | "titleMoved";
+  readonly blockedSceneId?: EntityId;
+};
 
 function includeCreatedNode(documents: readonly DocumentNode[], node: DocumentNode) {
   return documents.some(({ id }) => id === node.id) ? documents : [...documents, node];
@@ -124,6 +127,11 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const noteSceneActivity = useCallback(() => {
     sceneActivity.current++;
   }, []);
+  const editingTitles = useRef(new Map<EntityId, DocumentNode["parentId"]>());
+  const trackTitleEditing = useCallback((node: DocumentNode, editing: boolean) => {
+    if (editing) editingTitles.current.set(node.id, node.parentId);
+    else editingTitles.current.delete(node.id);
+  }, []);
   const outlineHeading = useRef<HTMLHeadingElement>(null);
   const [deleting, setDeleting] = useState(false);
   const docxHeading = useRef<HTMLHeadingElement>(null);
@@ -147,6 +155,14 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     if (docxChapter) docxHeading.current?.focus();
   }, [docxChapter]);
 
+  const requestOutline = () => setWorkspace((current) => ({ ...current, outlineRead: "pending" }));
+  const closeSceneAndRefresh = () =>
+    void leaveIfSaved(() => {
+      setActiveId(null);
+      setError(null);
+      requestOutline();
+      outlineHeading.current?.focus();
+    });
   const manuscriptOpen = view === "manuscript";
 
   useEffect(() => {
@@ -160,16 +176,21 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       .then((documents) => {
         if (!active) return;
         const refreshedScene = currentScene && documents.find(({ id }) => id === currentScene.id);
+        const movesEditingTitle = [...editingTitles.current].some(
+          ([id, parentId]) =>
+            !documents.some((node) => node.id === id && node.parentId === parentId),
+        );
         setWorkspace((current) => {
           // Local acknowledgements invalidate this read and start a fresh one.
           if (current !== workspace) return current;
+          if (movesEditingTitle) return { ...current, outlineRead: "titleMoved" };
           if (
             currentScene &&
             (!refreshedScene ||
               refreshedScene.title !== currentScene.title ||
               refreshedScene.revision !== currentScene.revision)
           ) {
-            return { ...current, outlineRead: "sceneChanged" };
+            return { ...current, outlineRead: "sceneChanged", blockedSceneId: currentScene.id };
           }
           return { project: current.project, documents };
         });
@@ -209,6 +230,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       active = false;
     };
   }, [activeId, workspace.project.id, manuscriptOpen, loadAttempt]);
+
+  useEffect(() => {
+    if (docxChapter && !tree.some(({ id }) => id === docxChapter)) setDocxChapter(null);
+  }, [docxChapter, tree]);
 
   const addChapter = async () => {
     if (creatingChapter) return;
@@ -384,7 +409,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       if (document.activeElement === trigger) outlineHeading.current?.focus();
     } catch {
       setError(
-        "Das Dokument konnte nicht gelöscht werden. Öffne das Projekt erneut und prüfe Titel, Inhalt und zugehörige Szenen vor einem weiteren Löschversuch.",
+        "Das Dokument konnte nicht gelöscht werden. Aktualisiere den Manuskriptbaum und prüfe Titel, Inhalt und zugehörige Szenen vor einem weiteren Löschversuch.",
       );
     } finally {
       setDeleting(false);
@@ -462,22 +487,36 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 + Kapitel
               </button>
             </div>
-            {(workspace.outlineRead === "failed" || workspace.outlineRead === "sceneChanged") && (
+            {workspace.outlineRead === "failed" && (
+              <p role="alert">Der Manuskriptbaum konnte nicht aktualisiert werden.</p>
+            )}
+            {workspace.outlineRead === "titleMoved" && (
+              <p role="alert">
+                Ein Eintrag mit offenem Titelentwurf wurde verschoben oder entfernt. Schließe seine
+                Umbenennung ab, bevor du den Baum aktualisierst.
+              </p>
+            )}
+            {workspace.outlineRead === "sceneChanged" && workspace.blockedSceneId === activeId ? (
               <div>
                 <p role="alert">
-                  {workspace.outlineRead === "sceneChanged"
-                    ? "Der gespeicherte Stand der ausgewählten Szene hat sich geändert. Sichere deinen Entwurf und öffne das Projekt erneut, um den aktuellen Stand zu sehen."
-                    : "Der Manuskriptbaum konnte nicht aktualisiert werden."}
+                  Die ausgewählte Szene hat sich außerhalb dieses Fensters geändert. Der offene Text
+                  bleibt zur Prüfung sichtbar.
                 </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setWorkspace((current) => ({ ...current, outlineRead: "pending" }))
-                  }
-                >
-                  Manuskriptbaum erneut laden
+                <button type="button" onClick={closeSceneAndRefresh}>
+                  Szene schließen und Baum aktualisieren
                 </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                className="compact secondary"
+                disabled={workspace.outlineRead === "pending"}
+                onClick={requestOutline}
+              >
+                {workspace.outlineRead === "failed"
+                  ? "Manuskriptbaum erneut laden"
+                  : "Manuskriptbaum aktualisieren"}
+              </button>
             )}
             <div role="tree" aria-label="Dokumentbaum" className="document-tree">
               {tree.map((chapter, index) => (
@@ -494,6 +533,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   canMoveUp={!movingParents.includes(null) && index > 0}
                   canMoveDown={!movingParents.includes(null) && index < tree.length - 1}
                   onMove={moveNode}
+                  onTitleEditing={trackTitleEditing}
                   onRename={renameNode}
                   deleting={deleting}
                   onDelete={deleteNode}
@@ -657,6 +697,7 @@ function ChapterTree({
   canMoveDown,
   onMove,
   onRename,
+  onTitleEditing,
   deleting,
   onDelete,
 }: {
@@ -672,6 +713,7 @@ function ChapterTree({
   readonly canMoveDown: boolean;
   readonly onMove: (node: DocumentNode, delta: -1 | 1) => Promise<void>;
   readonly onRename: (node: DocumentNode, title: string) => Promise<boolean>;
+  readonly onTitleEditing: (node: DocumentNode, editing: boolean) => void;
   readonly deleting: boolean;
   readonly onDelete: (node: DocumentNode, children: readonly DocumentNode[]) => Promise<void>;
 }) {
@@ -685,6 +727,7 @@ function ChapterTree({
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
           onRename={onRename}
+          onTitleEditing={onTitleEditing}
           onMove={(delta) => void onMove(chapter, delta)}
           onDelete={() => onDelete(chapter, chapter.children)}
         />
@@ -732,6 +775,7 @@ function ChapterTree({
               selected={activeId === scene.id}
               onSelect={() => onSelect(scene.id)}
               onRename={onRename}
+              onTitleEditing={onTitleEditing}
               onMove={(delta) => void onMove(scene, delta)}
               onDelete={() => onDelete(scene, [])}
             />
@@ -751,6 +795,7 @@ function TreeNodeLabel({
   selected = false,
   onSelect,
   onRename,
+  onTitleEditing,
   onMove,
   onDelete,
 }: {
@@ -762,17 +807,26 @@ function TreeNodeLabel({
   readonly selected?: boolean;
   readonly onSelect?: () => void;
   readonly onRename: (node: DocumentNode, title: string) => Promise<boolean>;
+  readonly onTitleEditing: (node: DocumentNode, editing: boolean) => void;
   readonly onMove: (delta: -1 | 1) => void;
   readonly onDelete: () => Promise<void>;
 }) {
-  const [draftTitle, setDraftTitle] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState<{ base: string; value: string } | null>(null);
   const [savingTitle, setSavingTitle] = useState(false);
 
+  const editingTitle = draftTitle !== null;
+  useLayoutEffect(() => {
+    if (!editingTitle) return;
+    onTitleEditing(node, true);
+    return () => onTitleEditing(node, false);
+  }, [editingTitle, node, onTitleEditing]);
+
+  const titleChanged = draftTitle !== null && draftTitle.base !== node.title;
   const submitTitle = async () => {
-    if (savingTitle || !draftTitle?.trim()) return;
+    if (savingTitle || titleChanged || !draftTitle?.value.trim()) return;
     setSavingTitle(true);
     try {
-      if (await onRename(node, draftTitle)) setDraftTitle(null);
+      if (await onRename(node, draftTitle.value)) setDraftTitle(null);
     } finally {
       setSavingTitle(false);
     }
@@ -792,12 +846,29 @@ function TreeNodeLabel({
           <input
             autoFocus
             maxLength={240}
-            value={draftTitle}
+            value={draftTitle.value}
             readOnly={savingTitle}
-            onChange={(event) => setDraftTitle(event.target.value)}
+            onChange={(event) => setDraftTitle({ ...draftTitle, value: event.target.value })}
           />
         </label>
-        <button type="submit" className="compact" disabled={savingTitle || !draftTitle.trim()}>
+        {titleChanged && (
+          <div className="tree-title-conflict">
+            <p role="status">Der gespeicherte Titel lautet jetzt „{node.title || "Ohne Titel"}“.</p>
+            <button
+              type="button"
+              className="compact secondary"
+              disabled={savingTitle}
+              onClick={() => setDraftTitle({ ...draftTitle, base: node.title })}
+            >
+              Aktuellen Titel als Grundlage verwenden
+            </button>
+          </div>
+        )}
+        <button
+          type="submit"
+          className="compact"
+          disabled={savingTitle || titleChanged || !draftTitle.value.trim()}
+        >
           Speichern
         </button>
         <button
@@ -847,7 +918,7 @@ function TreeNodeLabel({
         <button
           type="button"
           className="compact secondary"
-          onClick={() => setDraftTitle(node.title)}
+          onClick={() => setDraftTitle({ base: node.title, value: node.title })}
         >
           Umbenennen
         </button>
