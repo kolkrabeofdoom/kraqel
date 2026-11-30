@@ -104,6 +104,9 @@ export class Channel<T> {
 }
 
 const responseGates: Readonly<Record<string, readonly [string, string] | undefined>> = {
+  list_media_assets: ["kraqel-e2e-hold-media-list", "kraqel-e2e-release-media-list"],
+  create_timeline_event: ["kraqel-e2e-hold-timeline-event", "kraqel-e2e-release-timeline-event"],
+  update_plot_card: ["kraqel-e2e-hold-plot-update", "kraqel-e2e-release-plot-update"],
   import_text_document: ["kraqel-e2e-hold-text-import", "kraqel-e2e-release-import"],
   create_image_prompt_draft: ["kraqel-e2e-hold-prompt-save", "kraqel-e2e-release-prompt-save"],
   update_story_entity: ["kraqel-e2e-hold-story-update", "kraqel-e2e-release-story-update"],

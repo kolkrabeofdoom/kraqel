@@ -1,5 +1,16 @@
 # Entwicklungsstatus
 
+**Plotboard, Zeitebenen und Medienbibliothek · 30. November 2026.** Kartenänderungen verwenden
+jeweils den zuletzt zurückgelesenen Stand. Währenddessen kann der Name für einen neuen
+Handlungsstrang eingegeben werden. Bei den Zeitebenen ist der Ereignisentwurf an die gewählte Ebene
+gebunden. Eine verspätete Bestätigung für eine andere Ebene darf ihn nicht leeren. Die
+Medienbibliothek zeigt bestätigte Änderungen sofort an und verwirft ältere Listenantworten. Nach
+einem erfolgreichen Bildimport wird auch die Dateiauswahl geleert. Die vorhandenen Bedienläufe
+nutzen synthetische Daten und lokale, gezielt verzögerte Antworten.
+[Plotboard](../apps/desktop/e2e/plotboard.spec.ts) ·
+[Zeitebenen](../apps/desktop/e2e/timelines.spec.ts) ·
+[Medienbibliothek](../apps/desktop/e2e/media-library.spec.ts)
+
 **Story-Bibel, visuelle Profile und Bildprompt-Entwürfe · 30. November 2026.** Nach einer
 verzögerten Speicherantwort aktualisiert die Story-Bibel die Liste und den aktuell ausgewählten
 Eintrag. Im Bedienlauf blieb beim Wechsel vom gespeicherten Ort zur Figur deren inzwischen

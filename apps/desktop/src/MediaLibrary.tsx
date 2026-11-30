@@ -44,66 +44,96 @@ export function MediaLibrary({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
 
-  const refresh = useCallback(async () => {
-    const [nextAssets, entities, timelines] = await Promise.all([
-      listMediaAssets(projectId),
-      listStoryEntities(projectId),
-      listTimelines(projectId),
-    ]);
-    const timelineDetails = await Promise.all(
-      timelines.map((timeline) => loadTimeline(projectId, timeline.id)),
+  const [targetVersion, setTargetVersion] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const listRequest = useRef(0);
+  const refreshAssets = useCallback(async () => {
+    const request = ++listRequest.current;
+    try {
+      const result = await listMediaAssets(projectId);
+      if (request === listRequest.current) setAssets(result);
+    } catch {
+      if (request === listRequest.current)
+        setError("Die Bilderliste konnte nicht aktualisiert werden.");
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    void refreshAssets();
+    return () => {
+      listRequest.current++;
+    };
+  }, [refreshAssets]);
+
+  const acceptAsset = (saved: MediaAssetView) => {
+    setTargetVersion((current) => current + 1);
+    setAssets((current) =>
+      current.some(({ asset }) => asset.id === saved.asset.id)
+        ? current.map((view) => (view.asset.id === saved.asset.id ? saved : view))
+        : [...current, saved],
     );
-    setAssets(nextAssets);
-    setTargets([
-      ...documents
-        .filter(({ kind }) => kind === "scene")
-        .map(({ id, title: documentTitle }) => ({
-          kind: "document" as const,
-          id,
-          label: `Szene: ${documentTitle}`,
-        })),
-      ...entities.map(({ id, name }) => ({
-        kind: "entity" as const,
-        id,
-        label: `Story-Bibel: ${name}`,
-      })),
-      ...timelineDetails.flatMap(({ timeline, events }) =>
-        events.map(({ id, title: eventTitle }) => ({
-          kind: "event" as const,
-          id,
-          label: `Ereignis: ${timeline.name} / ${eventTitle}`,
-        })),
-      ),
-    ]);
-  }, [documents, projectId]);
+    void refreshAssets();
+  };
 
   useEffect(() => {
     let active = true;
-    void refresh().catch(() => {
-      if (active) setError("Die Medienbibliothek konnte nicht geladen werden.");
+    async function loadTargets() {
+      const [entities, timelines] = await Promise.all([
+        listStoryEntities(projectId),
+        listTimelines(projectId),
+      ]);
+      const timelineDetails = await Promise.all(
+        timelines.map((timeline) => loadTimeline(projectId, timeline.id)),
+      );
+      if (!active) return;
+      setTargets([
+        ...documents
+          .filter(({ kind }) => kind === "scene")
+          .map(({ id, title: documentTitle }) => ({
+            kind: "document" as const,
+            id,
+            label: `Szene: ${documentTitle}`,
+          })),
+        ...entities.map(({ id, name }) => ({
+          kind: "entity" as const,
+          id,
+          label: `Story-Bibel: ${name}`,
+        })),
+        ...timelineDetails.flatMap(({ timeline, events }) =>
+          events.map(({ id, title: eventTitle }) => ({
+            kind: "event" as const,
+            id,
+            label: `Ereignis: ${timeline.name} / ${eventTitle}`,
+          })),
+        ),
+      ]);
+    }
+    void loadTargets().catch(() => {
+      if (active) setError("Die Verknüpfungsziele konnten nicht geladen werden.");
     });
     return () => {
       active = false;
     };
-  }, [refresh]);
+  }, [documents, projectId, targetVersion]);
 
   const importFile = async () => {
-    if (!file || !title.trim() || file.size > MAX_FILE_BYTES) return;
+    if (busy || !file || !title.trim() || file.size > MAX_FILE_BYTES) return;
     setBusy(true);
     setError(null);
     setStatus("");
     try {
-      await importMediaAsset(
+      const saved = await importMediaAsset(
         projectId,
         file.name,
         title.trim(),
         parseTags(tags),
         Array.from(new Uint8Array(await file.arrayBuffer())),
       );
+      if (fileInput.current) fileInput.current.value = "";
       setFile(null);
       setTitle("");
       setTags("");
-      await refresh();
+      acceptAsset(saved);
       setStatus(`Bild „${title.trim()}“ importiert.`);
     } catch {
       setError(
@@ -143,6 +173,7 @@ export function MediaLibrary({
       >
         <label htmlFor="media-file">PNG, JPEG oder WebP auswählen</label>
         <input
+          ref={fileInput}
           id="media-file"
           type="file"
           accept="image/png,image/jpeg,image/webp"
@@ -196,10 +227,11 @@ export function MediaLibrary({
               view={view}
               targets={targets}
               activeTarget={activeTarget}
-              onChanged={refresh}
+              onChanged={acceptAsset}
               onDeleted={(returnFocus) => {
                 setAssets((current) => current.filter(({ asset }) => asset.id !== view.asset.id));
                 setStatus(`Bild „${view.asset.title}“ gelöscht.`);
+                void refreshAssets();
                 if (returnFocus) heading.current?.focus();
               }}
               onSelectDocument={onSelectDocument}
@@ -228,7 +260,7 @@ function MediaCard({
   readonly view: MediaAssetView;
   readonly targets: readonly LinkTarget[];
   readonly activeTarget: LinkTarget | null;
-  readonly onChanged: () => Promise<void>;
+  readonly onChanged: (saved: MediaAssetView) => void;
   readonly onDeleted: (returnFocus: boolean) => void;
   readonly onSelectDocument: (id: EntityId) => void;
   readonly onError: (message: string | null) => void;
@@ -244,14 +276,18 @@ function MediaCard({
     [targets],
   );
 
-  const run = async (operation: () => Promise<unknown>, message: string, success: string) => {
+  const run = async (
+    operation: () => Promise<MediaAssetView>,
+    message: string,
+    success: string,
+  ) => {
     if (busy) return;
     setBusy(true);
     onError(null);
     onStatus("");
     try {
-      await operation();
-      await onChanged();
+      const saved = await operation();
+      onChanged(saved);
       onStatus(success);
     } catch {
       onError(message);

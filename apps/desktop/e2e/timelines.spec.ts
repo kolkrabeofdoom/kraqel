@@ -48,10 +48,26 @@ test("Timelines verbinden relative und absolute Zeit mit Szene und Entität", as
   await expect(page.locator(".timeline-detail")).toContainText("Absolute Ordnung");
   await page.getByLabel("Ereignis").fill("Der große Dienstag");
   await page.getByLabel("Zeitpunkt").fill("2042-05-17");
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-timeline-event", "1"));
   await page.getByRole("button", { name: "+ Ereignis" }).click();
-  await expect(page.locator(".event-list")).toContainText("2042-05-17");
-
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-timeline-event")))
+    .toBe("ready");
   await page.getByRole("button", { name: /Erzählzeit/ }).click();
+  const draft = page.getByLabel("Ereignis", { exact: true });
+  await expect(draft).toHaveValue("");
+  await draft.fill("Neuer Entwurf für die Erzählzeit");
+  await expect(page.getByRole("button", { name: "+ Ereignis" })).toBeDisabled();
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-timeline-event");
+    window.dispatchEvent(new Event("kraqel-e2e-release-timeline-event"));
+  });
+  await expect(page.getByRole("button", { name: "+ Ereignis" })).toBeEnabled();
+  await expect(draft).toHaveValue("Neuer Entwurf für die Erzählzeit");
+  await expect(page.locator(".event-list h4")).toHaveText([
+    "Die Antwort fliegt los",
+    "Der Brief trifft ein",
+  ]);
   const deleteEvent = page.getByRole("button", { name: "Der Brief trifft ein löschen" });
   await deleteEvent.press("Enter");
   await page.getByRole("button", { name: "Ereignis löschen", exact: true }).press("Enter");
@@ -59,7 +75,9 @@ test("Timelines verbinden relative und absolute Zeit mit Szene und Entität", as
   await expect(page.getByLabel("Ereignis", { exact: true })).toBeFocused();
 
   await page.getByRole("button", { name: /Kalenderzeit/ }).click();
-  await expect(page.locator(".event-list")).toContainText("Der große Dienstag");
+  await expect(page.locator(".event-list h4")).toHaveText(["Der große Dienstag"]);
+  await expect(page.locator(".event-list")).toContainText("2042-05-17");
+  await expect(draft).toHaveValue("");
   await page.getByRole("button", { name: "Zeitebene löschen", exact: true }).press("Enter");
   await page.getByRole("button", { name: "Zeitebene samt Ereignissen löschen" }).press("Enter");
   await expect(page.getByRole("button", { name: /Kalenderzeit/ })).toHaveCount(0);

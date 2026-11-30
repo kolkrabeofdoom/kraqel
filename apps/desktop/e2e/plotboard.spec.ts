@@ -25,7 +25,20 @@ test("Plotboard verbindet Metadaten, Reihenfolge und Manuskript-Rücksprung", as
   const secondCard = page
     .locator(".plot-card")
     .filter({ has: page.getByRole("button", { name: "Szene 2", exact: true }) });
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-plot-update", "1"));
   await secondCard.getByLabel("Status").selectOption("draft");
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-plot-update")))
+    .toBe("ready");
+  await expect(secondCard.getByLabel("Handlungsstrang")).toBeDisabled();
+  const nextName = page.getByRole("textbox", { name: "Handlungsstrang" });
+  await nextName.fill("Ein zweiter Strang im Entwurf");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-plot-update");
+    window.dispatchEvent(new Event("kraqel-e2e-release-plot-update"));
+  });
+  await expect(secondCard.getByLabel("Status")).toHaveValue("draft");
+  await expect(nextName).toHaveValue("Ein zweiter Strang im Entwurf");
   await secondCard
     .getByLabel("Handlungsstrang")
     .selectOption({ label: "Die verschwundene Teekanne" });

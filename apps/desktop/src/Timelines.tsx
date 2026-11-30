@@ -21,6 +21,9 @@ import {
   reorderTimelineEvents,
 } from "./commands";
 
+type EventDraft = { title: string; time: string };
+const emptyDraft: EventDraft = { title: "", time: "" };
+
 export function Timelines({
   projectId,
   documents,
@@ -38,23 +41,54 @@ export function Timelines({
   const [entities, setEntities] = useState<readonly StoryEntity[]>([]);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<TimelineMode>("relative");
-  const [eventTitle, setEventTitle] = useState("");
-  const [timeValue, setTimeValue] = useState("");
+  const [drafts, setDrafts] = useState<ReadonlyMap<EntityId, EventDraft>>(new Map());
+  const draft = selectedId ? (drafts.get(selectedId) ?? emptyDraft) : emptyDraft;
+  const selectionActivity = useRef(0);
+  const [detailsVersion, setDetailsVersion] = useState(0);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [initializing, setInitializing] = useState(true);
   const [linkEntityId, setLinkEntityId] = useState<EntityId | "">("");
   const [error, setError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [writing, setWriting] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const refreshTimelines = async (preferred: EntityId | null = selectedId) => {
-    const result = await listTimelines(projectId);
-    setTimelines(result);
-    setSelectedId(
-      preferred && result.some(({ id }) => id === preferred) ? preferred : (result[0]?.id ?? null),
+  const busy = writing || initializing || detailsLoading;
+
+  function select(id: EntityId) {
+    if (id !== selectedId) {
+      setDetails(null);
+      setSelectedId(id);
+    } else if (!details && !detailsLoading) {
+      reloadDetails();
+    }
+    selectionActivity.current++;
+  }
+
+  function editDraft(change: Partial<EventDraft>) {
+    if (!selectedId) return;
+    selectionActivity.current++;
+    setDrafts((current) =>
+      new Map(current).set(selectedId, { ...(current.get(selectedId) ?? emptyDraft), ...change }),
     );
-  };
-  const refreshDetails = async () => {
-    if (selectedId) setDetails(await loadTimeline(projectId, selectedId));
-  };
+  }
+
+  async function write(operation: () => Promise<void>, failure: string) {
+    if (busy) return;
+    setWriting(true);
+    setError(null);
+    try {
+      await operation();
+    } catch {
+      setError(failure);
+    } finally {
+      setWriting(false);
+    }
+  }
+
+  function reloadDetails() {
+    setDetailsLoading(true);
+    setDetailsVersion((version) => version + 1);
+  }
 
   useEffect(() => {
     let active = true;
@@ -67,7 +101,8 @@ export function Timelines({
           setLinkEntityId(lore[0]?.id ?? "");
         }
       })
-      .catch(() => active && setError("Die Zeitebenen konnten nicht geladen werden."));
+      .catch(() => active && setError("Die Zeitebenen konnten nicht geladen werden."))
+      .finally(() => active && setInitializing(false));
     return () => {
       active = false;
     };
@@ -75,54 +110,77 @@ export function Timelines({
   useEffect(() => {
     if (!selectedId) {
       setDetails(null);
+      setDetailsLoading(false);
       return;
     }
     let active = true;
+    setDetailsLoading(true);
     void loadTimeline(projectId, selectedId)
       .then((value) => active && setDetails(value))
-      .catch(() => active && setError("Die Zeitebene konnte nicht geladen werden."));
+      .catch(() => {
+        if (active) {
+          setDetails(null);
+          setError("Die Zeitebene konnte nicht geladen werden.");
+        }
+      })
+      .finally(() => active && setDetailsLoading(false));
     return () => {
       active = false;
     };
-  }, [projectId, selectedId]);
+  }, [projectId, selectedId, detailsVersion]);
 
   const addTimeline = async (event: FormEvent) => {
     event.preventDefault();
-    try {
+    const activity = selectionActivity.current;
+    await write(async () => {
       const created = await createTimeline(projectId, name, mode);
+      setTimelines((current) => [...current, created]);
       setName("");
-      await refreshTimelines(created.id);
-    } catch {
-      setError("Die Zeitebene konnte nicht angelegt werden.");
-    }
+      if (selectionActivity.current === activity) select(created.id);
+    }, "Die Zeitebene konnte nicht angelegt werden.");
   };
+
   const addEvent = async (event: FormEvent) => {
     event.preventDefault();
-    if (!details) return;
-    try {
+    if (!details || details.timeline.id !== selectedId) return;
+    const { id, mode } = details.timeline;
+    await write(async () => {
       await createTimelineEvent(
         projectId,
-        details.timeline.id,
-        eventTitle,
+        id,
+        draft.title,
         "",
-        details.timeline.mode === "absolute" ? timeValue : null,
+        mode === "absolute" ? draft.time : null,
       );
-      setEventTitle("");
-      setTimeValue("");
-      await refreshDetails();
-    } catch {
-      setError("Das Ereignis konnte nicht angelegt werden.");
-    }
+      setDrafts((current) => {
+        if (current.get(id) !== draft) return current;
+        const next = new Map(current);
+        next.delete(id);
+        return next;
+      });
+      reloadDetails();
+    }, "Das Ereignis konnte nicht angelegt werden.");
   };
+
   const move = async (id: EntityId, delta: number) => {
     if (!details) return;
     const ids = details.events.map((item) => item.id);
     const index = ids.indexOf(id);
     const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
+    if (index < 0 || target < 0 || target >= ids.length) return;
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
-    await reorderTimelineEvents(projectId, details.timeline.id, ids);
-    await refreshDetails();
+    await write(async () => {
+      await reorderTimelineEvents(projectId, details.timeline.id, ids);
+      reloadDetails();
+    }, "Die Reihenfolge der Ereignisse konnte nicht gespeichert werden.");
+  };
+
+  const link = async (id: EntityId, documentId: EntityId | null, entityId: EntityId | null) => {
+    if (!details) return;
+    await write(async () => {
+      await linkTimelineEvent(projectId, details.timeline.id, id, documentId, entityId);
+      reloadDetails();
+    }, "Die Verknüpfung konnte nicht gespeichert werden.");
   };
   const sceneTitle = documents.find(({ id }) => id === activeDocumentId)?.title;
   const entityName = (id: EntityId) =>
@@ -141,6 +199,7 @@ export function Timelines({
           <label htmlFor="timeline-name">Zeitebene</label>
           <input
             ref={nameInput}
+            readOnly={writing}
             id="timeline-name"
             value={name}
             required
@@ -149,6 +208,7 @@ export function Timelines({
           />
           <label htmlFor="timeline-mode">Ordnung</label>
           <select
+            disabled={writing}
             id="timeline-mode"
             value={mode}
             onChange={(event) => setMode(event.currentTarget.value as TimelineMode)}
@@ -156,7 +216,7 @@ export function Timelines({
             <option value="relative">Relativ</option>
             <option value="absolute">Absolut</option>
           </select>
-          <button type="submit" className="compact">
+          <button type="submit" className="compact" disabled={busy}>
             + Zeitebene
           </button>
         </form>
@@ -174,7 +234,7 @@ export function Timelines({
                 <button
                   type="button"
                   className={selectedId === timeline.id ? "active" : "secondary"}
-                  onClick={() => setSelectedId(timeline.id)}
+                  onClick={() => select(timeline.id)}
                 >
                   {timeline.name}
                   <small>{timeline.mode === "absolute" ? "Absolut" : "Relativ"}</small>
@@ -197,15 +257,20 @@ export function Timelines({
                   key={details.timeline.id}
                   label="Zeitebene löschen"
                   confirmLabel="Zeitebene samt Ereignissen löschen"
-                  busy={deleting}
+                  busy={busy}
                   onConfirm={async () => {
                     const trigger = document.activeElement;
                     const removed = details.timeline.id;
                     setError(null);
-                    setDeleting(true);
+                    setWriting(true);
                     try {
                       await deleteTimeline(projectId, removed);
                       setTimelines((current) => current.filter(({ id }) => id !== removed));
+                      setDrafts((current) => {
+                        const next = new Map(current);
+                        next.delete(removed);
+                        return next;
+                      });
                       setSelectedId((current) =>
                         current === removed
                           ? (timelines.find(({ id }) => id !== removed)?.id ?? null)
@@ -215,7 +280,7 @@ export function Timelines({
                     } catch {
                       setError("Die Zeitebene konnte nicht gelöscht werden.");
                     } finally {
-                      setDeleting(false);
+                      setWriting(false);
                     }
                   }}
                 />
@@ -225,25 +290,25 @@ export function Timelines({
                 <input
                   ref={titleInput}
                   id="event-title"
-                  value={eventTitle}
+                  value={draft.title}
                   required
                   maxLength={240}
-                  onChange={(event) => setEventTitle(event.currentTarget.value)}
+                  onChange={(event) => editDraft({ title: event.currentTarget.value })}
                 />
                 {details.timeline.mode === "absolute" ? (
                   <>
                     <label htmlFor="event-time">Zeitpunkt</label>
                     <input
                       id="event-time"
-                      value={timeValue}
+                      value={draft.time}
                       required
                       maxLength={80}
                       placeholder="z. B. 2042-05-17"
-                      onChange={(event) => setTimeValue(event.currentTarget.value)}
+                      onChange={(event) => editDraft({ time: event.currentTarget.value })}
                     />
                   </>
                 ) : null}
-                <button type="submit" className="compact">
+                <button type="submit" className="compact" disabled={busy}>
                   + Ereignis
                 </button>
               </form>
@@ -263,26 +328,19 @@ export function Timelines({
                         label="Löschen"
                         ariaLabel={`${item.title} löschen`}
                         confirmLabel="Ereignis löschen"
-                        busy={deleting}
+                        busy={busy}
                         onConfirm={async () => {
                           const trigger = document.activeElement;
                           setError(null);
-                          setDeleting(true);
+                          setWriting(true);
                           try {
                             await deleteTimelineEvent(projectId, item.id);
-                            setDetails((current) =>
-                              current && current.timeline.id === item.timelineId
-                                ? {
-                                    ...current,
-                                    events: current.events.filter(({ id }) => id !== item.id),
-                                  }
-                                : current,
-                            );
+                            reloadDetails();
                             if (document.activeElement === trigger) titleInput.current?.focus();
                           } catch {
                             setError("Das Ereignis konnte nicht gelöscht werden.");
                           } finally {
-                            setDeleting(false);
+                            setWriting(false);
                           }
                         }}
                       />
@@ -308,7 +366,7 @@ export function Timelines({
                       <button
                         type="button"
                         className="secondary compact"
-                        disabled={index === 0}
+                        disabled={busy || index === 0}
                         onClick={() => void move(item.id, -1)}
                       >
                         Nach oben
@@ -316,7 +374,7 @@ export function Timelines({
                       <button
                         type="button"
                         className="secondary compact"
-                        disabled={index === details.events.length - 1}
+                        disabled={busy || index === details.events.length - 1}
                         onClick={() => void move(item.id, 1)}
                       >
                         Nach unten
@@ -325,15 +383,8 @@ export function Timelines({
                         <button
                           type="button"
                           className="compact"
-                          onClick={() =>
-                            void linkTimelineEvent(
-                              projectId,
-                              details.timeline.id,
-                              item.id,
-                              activeDocumentId,
-                              null,
-                            ).then(setDetails)
-                          }
+                          disabled={busy}
+                          onClick={() => void link(item.id, activeDocumentId, null)}
                         >
                           Mit „{sceneTitle}“ verknüpfen
                         </button>
@@ -353,16 +404,8 @@ export function Timelines({
                       <button
                         type="button"
                         className="compact"
-                        disabled={!linkEntityId}
-                        onClick={() =>
-                          void linkTimelineEvent(
-                            projectId,
-                            details.timeline.id,
-                            item.id,
-                            null,
-                            linkEntityId || null,
-                          ).then(setDetails)
-                        }
+                        disabled={busy || !linkEntityId}
+                        onClick={() => void link(item.id, null, linkEntityId || null)}
                       >
                         Entität verknüpfen
                       </button>
