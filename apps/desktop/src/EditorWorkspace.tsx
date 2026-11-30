@@ -98,6 +98,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     firstSceneId(initialWorkspace.documents),
   );
   const [stored, setStored] = useState<StoredDocument | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [failedScene, setFailedScene] = useState<EntityId | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<WorkspaceView>("manuscript");
@@ -124,6 +126,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     const activity = ++sceneActivity.current;
     if ((await mayLeave()) && sceneActivity.current === activity) {
       setSceneNotice("");
+      setDocxChapter(null);
       leave();
     }
   };
@@ -134,9 +137,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
 
   const manuscriptOpen = view === "manuscript";
   useEffect(() => {
+    setFailedScene(null);
+    setStored(null);
     if (!activeId || !manuscriptOpen) {
       setLoading(false);
-      setStored(null);
       return;
     }
     let active = true;
@@ -147,7 +151,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         if (active) setStored(document);
       })
       .catch(() => {
-        if (active) setError("Die Szene konnte nicht geladen werden.");
+        if (active) setFailedScene(activeId);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -155,7 +159,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     return () => {
       active = false;
     };
-  }, [activeId, workspace.project.id, manuscriptOpen]);
+  }, [activeId, workspace.project.id, manuscriptOpen, loadAttempt]);
 
   const addChapter = async () => {
     try {
@@ -301,6 +305,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         expectedChildIds: childIds,
       });
       const deleted = new Set(deletedIds);
+      setDocxChapter((current) => (current && deleted.has(current) ? null : current));
       setWorkspace((current) => ({
         ...current,
         documents: current.documents.filter(({ id }) => !deleted.has(id)),
@@ -413,6 +418,9 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   DOCX als neue Szene
                 </h2>
                 <p>
+                  Zielkapitel: <strong>{tree.find(({ id }) => id === docxChapter)?.title}</strong>
+                </p>
+                <p>
                   Übernommen werden Absätze, Überschriften, Fett/Kursiv und Zeilenumbrüche.
                   Schriftarten und Seitenlayout werden nicht übernommen. Tabellen, Bilder, Fußnoten,
                   Links, Felder, Änderungen und Listen werden abgelehnt. Maximal 8 MiB.
@@ -437,7 +445,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
             ) : null}
             {sceneNotice && <p role="status">{sceneNotice}</p>}
             {loading ? <p className="empty-editor">Szene wird geladen …</p> : null}
-            {!loading && stored ? (
+            {!loading && stored && stored.node.id === activeId ? (
               <RichTextEditor
                 key={stored.node.id}
                 projectId={workspace.project.id}
@@ -447,7 +455,17 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 pendingSave={pendingSave}
               />
             ) : null}
-            {!loading && !stored ? (
+            {activeId && failedScene === activeId && (
+              <>
+                <p className="error-banner" role="alert">
+                  Die Szene konnte nicht geladen werden.
+                </p>
+                <button type="button" onClick={() => setLoadAttempt((current) => current + 1)}>
+                  Szene erneut laden
+                </button>
+              </>
+            )}
+            {!activeId ? (
               <p className="empty-editor">Wähle eine Szene aus oder lege eine neue an.</p>
             ) : null}
           </section>

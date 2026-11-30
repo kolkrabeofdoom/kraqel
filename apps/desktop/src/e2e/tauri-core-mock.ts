@@ -410,6 +410,10 @@ function execute(
       return node;
     }
     case "load_editor_scene": {
+      if (sessionStorage.getItem("kraqel-e2e-fail-scene-read")) {
+        sessionStorage.removeItem("kraqel-e2e-fail-scene-read");
+        throw new Error("Synthetic scene read failure");
+      }
       const current = findStoredDocument(findProject(state, payload.projectId), payload.documentId);
       return structuredClone(current);
     }

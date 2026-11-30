@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Manuskriptbaum und DOCX-Import · 30. November 2026.** Die Importvorbereitung zeigt das
+Zielkapitel. Ein bestätigter Szenen- oder Ansichtswechsel sowie die erfolgreiche Löschung des
+Zielkapitels verwerfen die Vorbereitung. Scheitert das Lesen der ausgewählten Szene, bleibt der
+vorherige Text ausgeblendet. Die Schaltfläche „Szene erneut laden“ wiederholt nur den Lesezugriff.
+Der bestehende [DOCX-Bedienlauf](../apps/desktop/e2e/docx-import.spec.ts) prüft Wechsel, simulierten
+Lesefehler und Wiederholung mit einem synthetischen Manuskript.
+
 **Projektstart und Ordnerübernahme · 30. November 2026.** Die Übersicht übernimmt nur die jüngste
 Listenantwort. Nach einem Lesefehler lässt sich die Liste separat neu laden. Der Empfang meldet die
 Anlage der Arbeitskopie unabhängig vom erneuten Lesen der Liste und vom Erfolg des optionalen
