@@ -1,5 +1,13 @@
 # Entwicklungsstatus
 
+**Manuskriptbaum: Verschieben und Kapitel löschen · 30. November 2026.** Während die neue
+Reihenfolge gespeichert wird, sind die Pfeile der betroffenen Geschwisterliste gesperrt. Andere
+Kapitel lassen sich weiter sortieren. Die Löschbestätigung nennt die Anzahl der enthaltenen Szenen.
+Für Kapitel mit Szenen verwendet das Studio Version 2 des lokalen Löschbefehls und übermittelt
+zusätzlich den erwarteten Titel und die Textrevision jeder Szene. Vor der Kaskadenlöschung
+vergleicht der Datendienst diese Angaben in derselben SQLite-Transaktion. Bei einem Konflikt bleibt
+das Kapitel erhalten. Für einzelne Szenen und leere Kapitel gilt weiterhin Version 1.
+
 **Kapitel und Szenentitel · 30. November 2026.** Während eine Kapitelanlage läuft, ist die
 Schaltfläche für ein weiteres Kapitel gesperrt. Titelentwürfe gehören zum jeweiligen Eintrag. Eine
 verzögerte Umbenennung übernimmt nur den bestätigten Titel und lässt den Entwurf eines anderen

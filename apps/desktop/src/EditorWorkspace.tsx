@@ -104,6 +104,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<WorkspaceView>("manuscript");
   const [docxChapter, setDocxChapter] = useState<EntityId | null>(null);
+  const [movingParents, setMovingParents] = useState<readonly (EntityId | null)[]>([]);
   const [creatingChapter, setCreatingChapter] = useState(false);
   const [importing, setImporting] = useState(false);
   const [sceneNotice, setSceneNotice] = useState("");
@@ -263,6 +264,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   };
 
   const moveNode = async (node: DocumentNode, delta: -1 | 1) => {
+    if (movingParents.includes(node.parentId)) return;
     const siblings = workspace.documents
       .filter(({ parentId }) => parentId === node.parentId)
       .sort(compareDocumentNodes);
@@ -276,6 +278,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     if (!currentId || !targetId) return;
     orderedIds[index] = targetId;
     orderedIds[target] = currentId;
+    setMovingParents((parents) => [...parents, node.parentId]);
     try {
       await reorderDocuments({
         projectId: workspace.project.id,
@@ -294,15 +297,17 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       setError(null);
     } catch {
       setError("Die Reihenfolge konnte nicht geändert werden. Der Dokumentbaum könnte neuer sein.");
+    } finally {
+      setMovingParents((parents) => parents.filter((parent) => parent !== node.parentId));
     }
   };
 
-  const deleteNode = async (node: DocumentNode, childIds: readonly EntityId[]) => {
+  const deleteNode = async (node: DocumentNode, children: readonly DocumentNode[]) => {
     if (deleting) return;
     noteSceneActivity();
     const trigger = document.activeElement;
     const affectsActive =
-      activeId !== null && (activeId === node.id || childIds.includes(activeId));
+      activeId !== null && (activeId === node.id || children.some(({ id }) => id === activeId));
     setDeleting(true);
     try {
       if (affectsActive && !(await mayLeave())) return;
@@ -311,7 +316,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         documentId: node.id,
         expectedTitle: node.title,
         expectedRevision: node.revision,
-        expectedChildIds: childIds,
+        expectedChildIds: children.map(({ id }) => id),
+        expectedChildStates: children.map(({ title, revision }) => ({ title, revision })),
       });
       const deleted = new Set(deletedIds);
       setDocxChapter((current) => (current && deleted.has(current) ? null : current));
@@ -325,7 +331,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       if (document.activeElement === trigger) outlineHeading.current?.focus();
     } catch {
       setError(
-        "Das Dokument konnte nicht gelöscht werden. Inhalt oder Kindliste könnten neuer sein.",
+        "Das Dokument konnte nicht gelöscht werden. Öffne das Projekt erneut und prüfe Titel, Inhalt und zugehörige Szenen vor einem weiteren Löschversuch.",
       );
     } finally {
       setDeleting(false);
@@ -414,8 +420,9 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   onImportScene={importScene}
                   onImportDocx={(id) => void leaveIfSaved(() => setDocxChapter(id))}
                   importing={importing || deleting || docxChapter !== null}
-                  canMoveUp={index > 0}
-                  canMoveDown={index < tree.length - 1}
+                  scenesMoving={movingParents.includes(chapter.id)}
+                  canMoveUp={!movingParents.includes(null) && index > 0}
+                  canMoveDown={!movingParents.includes(null) && index < tree.length - 1}
                   onMove={moveNode}
                   onRename={renameNode}
                   deleting={deleting}
@@ -564,6 +571,7 @@ function ChapterTree({
   onImportScene,
   onImportDocx,
   importing,
+  scenesMoving,
   canMoveUp,
   canMoveDown,
   onMove,
@@ -578,12 +586,13 @@ function ChapterTree({
   readonly onImportScene: (chapterId: EntityId) => Promise<void>;
   readonly onImportDocx: (chapterId: EntityId) => void;
   readonly importing: boolean;
+  readonly scenesMoving: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly onMove: (node: DocumentNode, delta: -1 | 1) => Promise<void>;
   readonly onRename: (node: DocumentNode, title: string) => Promise<boolean>;
   readonly deleting: boolean;
-  readonly onDelete: (node: DocumentNode, childIds: readonly EntityId[]) => Promise<void>;
+  readonly onDelete: (node: DocumentNode, children: readonly DocumentNode[]) => Promise<void>;
 }) {
   return (
     <div role="treeitem" aria-expanded="true" className="tree-chapter">
@@ -591,17 +600,12 @@ function ChapterTree({
         <TreeNodeLabel
           node={chapter}
           deleting={deleting}
-          deleteScope={chapter.children.map(({ id }) => id).join(",")}
+          childrenToDelete={chapter.children}
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
           onRename={onRename}
           onMove={(delta) => void onMove(chapter, delta)}
-          onDelete={() =>
-            onDelete(
-              chapter,
-              chapter.children.map(({ id }) => id),
-            )
-          }
+          onDelete={() => onDelete(chapter, chapter.children)}
         />
         <button
           type="button"
@@ -642,8 +646,8 @@ function ChapterTree({
             <TreeNodeLabel
               node={scene}
               deleting={deleting}
-              canMoveUp={index > 0}
-              canMoveDown={index < chapter.children.length - 1}
+              canMoveUp={!scenesMoving && index > 0}
+              canMoveDown={!scenesMoving && index < chapter.children.length - 1}
               selected={activeId === scene.id}
               onSelect={() => onSelect(scene.id)}
               onRename={onRename}
@@ -660,7 +664,7 @@ function ChapterTree({
 function TreeNodeLabel({
   node,
   deleting,
-  deleteScope,
+  childrenToDelete,
   canMoveUp,
   canMoveDown,
   selected = false,
@@ -671,7 +675,7 @@ function TreeNodeLabel({
 }: {
   readonly node: DocumentNode;
   readonly deleting: boolean;
-  readonly deleteScope?: string;
+  readonly childrenToDelete?: readonly DocumentNode[];
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly selected?: boolean;
@@ -767,9 +771,20 @@ function TreeNodeLabel({
           Umbenennen
         </button>
         <DeleteConfirmation
-          key={JSON.stringify([node.id, node.title, node.revision, deleteScope])}
+          key={JSON.stringify([
+            node.id,
+            node.title,
+            node.revision,
+            childrenToDelete?.map(({ id, title, revision }) => [id, title, revision]),
+          ])}
           label="Löschen"
-          confirmLabel="Löschen bestätigen"
+          confirmLabel={
+            childrenToDelete?.length
+              ? "Kapitel mit " +
+                childrenToDelete.length +
+                (childrenToDelete.length === 1 ? " Szene löschen" : " Szenen löschen")
+              : "Löschen bestätigen"
+          }
           busy={deleting}
           onConfirm={onDelete}
         />

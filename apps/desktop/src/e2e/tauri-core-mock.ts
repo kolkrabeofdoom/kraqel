@@ -106,6 +106,7 @@ export class Channel<T> {
 const responseGates: Readonly<Record<string, readonly [string, string] | undefined>> = {
   create_document: ["kraqel-e2e-hold-create-document", "kraqel-e2e-release-create-document"],
   list_projects: ["kraqel-e2e-hold-project-list", "kraqel-e2e-release-project-list"],
+  reorder_documents: ["kraqel-e2e-hold-order", "kraqel-e2e-release-order"],
   rename_document: ["kraqel-e2e-hold-rename", "kraqel-e2e-release-rename"],
   list_media_assets: ["kraqel-e2e-hold-media-list", "kraqel-e2e-release-media-list"],
   create_timeline_event: ["kraqel-e2e-hold-timeline-event", "kraqel-e2e-release-timeline-event"],
@@ -119,7 +120,12 @@ const responseGates: Readonly<Record<string, readonly [string, string] | undefin
 export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise<T> {
   if (command.startsWith("isolation_test_")) return (await isolationCommand(command)) as T;
   const request = args.request;
-  const version = ["save_editor_scene", "load_editor_scene"].includes(command) ? 2 : 1;
+  const guardedDelete =
+    command === "delete_document" &&
+    Array.isArray(request?.payload.expectedChildIds) &&
+    request.payload.expectedChildIds.length > 0;
+  const version =
+    guardedDelete || ["save_editor_scene", "load_editor_scene"].includes(command) ? 2 : 1;
   if (!request || request.contractVersion !== version)
     throw new Error("Invalid E2E command request");
 
@@ -455,11 +461,18 @@ function execute(
     case "delete_document": {
       const current = findProject(state, payload.projectId);
       const target = findStoredDocument(current, payload.documentId);
-      const childIds = current.documents
+      const children = current.documents
         .filter(({ node }) => node.parentId === target.node.id)
         .sort((left, right) => left.node.position - right.node.position)
-        .map(({ node }) => node.id);
+        .map(({ node }) => node);
+      const childIds = children.map(({ id }) => id);
+      const expected = payload.expectedChildStates as { title: string; revision: number }[];
       if (
+        children.length !== expected.length ||
+        children.some(
+          (child, i) =>
+            child.title !== expected[i]?.title || child.revision !== expected[i]?.revision,
+        ) ||
         target.node.title !== payload.expectedTitle ||
         target.node.revision !== payload.expectedRevision ||
         childIds.join("\0") !== (payload.expectedChildIds as string[]).join("\0")

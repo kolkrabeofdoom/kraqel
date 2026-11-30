@@ -202,8 +202,21 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
   await chapterRow.getByRole("button", { name: "Abbrechen" }).click();
 
   await secondChapter.getByRole("button", { name: "Neue Szene in Kapitel 2" }).click();
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-order", "1"));
   await secondChapter.getByRole("button", { name: "Zwischenspiel nach unten" }).click();
+  await expect(secondChapter.getByRole("button", { name: "Szene 2 nach oben" })).toBeDisabled();
+  await expect(secondChapter.getByRole("button", { name: "Kapitel 2 nach oben" })).toBeEnabled();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-order")))
+    .toBe("ready");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-order");
+    window.dispatchEvent(new Event("kraqel-e2e-release-order"));
+  });
   await expect(secondChapter.locator(".scene-button")).toHaveText(["Szene 2", "Zwischenspiel"]);
+  await expect(
+    secondChapter.getByRole("button", { name: "Zwischenspiel nach oben" }),
+  ).toBeEnabled();
 
   const sceneToDelete = secondChapter.locator(".scene-row").filter({ hasText: "Szene 2" });
   const remove = sceneToDelete.getByRole("button", { name: "Löschen", exact: true });
@@ -228,7 +241,7 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
   await chapterActions.getByRole("button", { name: "Löschen", exact: true }).press("Enter");
   await expect(remainingEditor).toBeVisible();
   await chapterActions
-    .getByRole("button", { name: "Löschen bestätigen", exact: true })
+    .getByRole("button", { name: "Kapitel mit 1 Szene löschen", exact: true })
     .press("Enter");
   await expect(secondChapter).toHaveCount(0);
   await expect(remainingEditor).toHaveCount(0);

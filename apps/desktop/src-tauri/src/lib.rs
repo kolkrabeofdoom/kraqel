@@ -193,6 +193,14 @@ struct DeleteDocumentRequest {
     expected_title: String,
     expected_revision: u64,
     expected_child_ids: Vec<String>,
+    #[serde(default)]
+    expected_child_states: Vec<DeleteChildState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct DeleteChildState {
+    title: String,
+    revision: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -983,7 +991,14 @@ fn delete_document(
     state: State<'_, AppState>,
     request: CommandRequest<DeleteDocumentRequest>,
 ) -> Result<CommandResponse<DeleteDocumentResponse>, CommandError> {
+    if request.contract_version == 2 {
+        let id = request.request_id;
+        return editor_v2(request, |payload| delete_document_impl(&state, id, payload));
+    }
     require_current_contract(&request)?;
+    if !request.payload.expected_child_ids.is_empty() {
+        return Err(CommandError::unsupported_contract(request.request_id));
+    }
     let data = delete_document_impl(&state, request.request_id, request.payload)?;
     Ok(CommandResponse::current(request.request_id, data))
 }
@@ -2997,6 +3012,17 @@ fn delete_document_impl(
     let project_id = parse_project_id(request_id, &request.project_id)?;
     let document_id = parse_entity_id(request_id, &request.document_id)?;
     let expected_child_ids = parse_entity_ids(request_id, &request.expected_child_ids)?;
+    if expected_child_ids.len() != request.expected_child_states.len() {
+        return Err(map_document_error(
+            request_id,
+            &DocumentError::RevisionConflict,
+        ));
+    }
+    let expected_children: Vec<_> = expected_child_ids
+        .iter()
+        .zip(&request.expected_child_states)
+        .map(|(&id, state)| (id, state.title.as_str(), state.revision))
+        .collect();
     let manager = manager(state, request_id)?;
     let mut opened = manager
         .open_project(project_id.to_string())
@@ -3007,7 +3033,7 @@ fn delete_document_impl(
             document_id,
             &request.expected_title,
             request.expected_revision,
-            &expected_child_ids,
+            &expected_children,
         )
         .map_err(|error| map_document_error(request_id, &error))?;
     let mut deleted_ids = Vec::with_capacity(expected_child_ids.len() + 1);
@@ -5192,18 +5218,47 @@ mod tests {
         .expect_err("stale order should conflict");
         assert_eq!(stale_reorder.code, CommandErrorCode::Conflict);
 
-        let deleted = delete_document_impl(
+        let mut delete_request = DeleteDocumentRequest {
+            project_id: workspace.project.id.to_string(),
+            document_id: chapter.id.to_string(),
+            expected_title: chapter.title,
+            expected_revision: chapter.revision,
+            expected_child_ids: vec![second_scene.id.to_string(), first_scene.id.to_string()],
+            expected_child_states: vec![
+                super::DeleteChildState {
+                    title: second_scene.title,
+                    revision: second_scene.revision,
+                },
+                super::DeleteChildState {
+                    title: "Szene 1".to_owned(),
+                    revision: first_scene.revision,
+                },
+            ],
+        };
+        let stale_child = delete_document_impl(&state, REQUEST_ID, delete_request.clone())
+            .expect_err("renamed child must prevent chapter deletion");
+        assert_eq!(stale_child.code, CommandErrorCode::Conflict);
+        delete_request.expected_child_states[1].title = renamed.title;
+        let saved = save_document_impl(
             &state,
             REQUEST_ID,
-            DeleteDocumentRequest {
+            SaveDocumentRequest {
                 project_id: workspace.project.id.to_string(),
-                document_id: chapter.id.to_string(),
-                expected_title: chapter.title,
-                expected_revision: chapter.revision,
-                expected_child_ids: vec![second_scene.id.to_string(), first_scene.id.to_string()],
+                document_id: first_scene.id.to_string(),
+                expected_revision: first_scene.revision,
+                content: EditorDocument {
+                    version: EDITOR_DOCUMENT_VERSION,
+                    document: json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Zweite Fassung"}]}]}),
+                },
             },
         )
-        .expect("displayed chapter should delete");
+        .expect("independent scene edit should save");
+        let stale_revision = delete_document_impl(&state, REQUEST_ID, delete_request.clone())
+            .expect_err("a changed child revision must prevent chapter deletion");
+        assert_eq!(stale_revision.code, CommandErrorCode::Conflict);
+        delete_request.expected_child_states[1].revision = saved.revision;
+        let deleted = delete_document_impl(&state, REQUEST_ID, delete_request)
+            .expect("displayed chapter should delete");
         assert_eq!(deleted.deleted_ids.len(), 3);
         assert_eq!(
             open_workspace_impl(&state, REQUEST_ID, &workspace.project.id.to_string())

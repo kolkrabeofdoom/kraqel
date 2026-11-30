@@ -399,7 +399,7 @@ describe("typed Tauri commands", () => {
     });
 
     mockedInvoke.mockResolvedValueOnce({
-      contractVersion: COMMAND_CONTRACT_VERSION,
+      contractVersion: 2,
       requestId,
       data: { deletedIds: [documentId, siblingId] },
     });
@@ -410,11 +410,12 @@ describe("typed Tauri commands", () => {
         expectedTitle: "Ankunft",
         expectedRevision: 0,
         expectedChildIds: [siblingId],
+        expectedChildStates: [{ title: "Teil 1", revision: 3 }],
       }),
     ).resolves.toEqual([documentId, siblingId]);
     expect(mockedInvoke).toHaveBeenLastCalledWith("delete_document", {
       request: {
-        contractVersion: COMMAND_CONTRACT_VERSION,
+        contractVersion: 2,
         requestId,
         payload: {
           projectId,
@@ -422,6 +423,7 @@ describe("typed Tauri commands", () => {
           expectedTitle: "Ankunft",
           expectedRevision: 0,
           expectedChildIds: [siblingId],
+          expectedChildStates: [{ title: "Teil 1", revision: 3 }],
         },
       },
     });

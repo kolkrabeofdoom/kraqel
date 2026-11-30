@@ -213,6 +213,7 @@ export interface DeleteDocumentInput {
   readonly expectedTitle: string;
   readonly expectedRevision: number;
   readonly expectedChildIds: readonly EntityId[];
+  readonly expectedChildStates: readonly { readonly title: string; readonly revision: number }[];
 }
 
 export async function getApplicationStatus(): Promise<ApplicationStatus> {
@@ -369,6 +370,7 @@ export async function deleteDocument(input: DeleteDocumentInput): Promise<readon
     await callCommand<DeleteDocumentInput, { readonly deletedIds: readonly EntityId[] }>(
       "delete_document",
       input,
+      input.expectedChildIds.length ? 2 : 1,
     )
   ).data.deletedIds;
 }

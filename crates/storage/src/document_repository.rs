@@ -794,29 +794,36 @@ impl<'database> DocumentRepository<'database> {
         document_id: EntityId,
         expected_title: &str,
         expected_revision: u64,
-        expected_child_ids: &[EntityId],
+        expected_children: &[(EntityId, &str, u64)],
     ) -> Result<(), DocumentError> {
         validate_imported_title(expected_title)?;
-        if expected_child_ids
-            .iter()
-            .copied()
-            .collect::<BTreeSet<_>>()
-            .len()
-            != expected_child_ids.len()
-        {
-            return Err(DocumentError::InvalidInput);
-        }
         let transaction = self.database.transaction()?;
         let node = load_node(&transaction, project_id, document_id)?;
         if node.title != expected_title || node.revision != expected_revision {
             return Err(DocumentError::RevisionConflict);
         }
-        let children = sibling_ids(&transaction, project_id, Some(document_id))?;
-        if node.kind == DocumentKind::Scene && !expected_child_ids.is_empty() {
+        if node.kind == DocumentKind::Scene && !expected_children.is_empty() {
             return Err(DocumentError::InvalidInput);
         }
-        if children != expected_child_ids {
-            return Err(DocumentError::RevisionConflict);
+        {
+            let mut statement = transaction.prepare(
+                "SELECT id, title, revision FROM document
+                 WHERE project_id = ?1 AND parent_id = ?2 ORDER BY position, id",
+            )?;
+            let mut rows =
+                statement.query(params![project_id.to_string(), document_id.to_string()])?;
+            for &(id, title, revision) in expected_children {
+                let row = rows.next()?.ok_or(DocumentError::RevisionConflict)?;
+                if row.get::<_, String>(0)? != id.to_string()
+                    || row.get::<_, String>(1)? != title
+                    || u64::try_from(row.get::<_, i64>(2)?).ok() != Some(revision)
+                {
+                    return Err(DocumentError::RevisionConflict);
+                }
+            }
+            if rows.next()?.is_some() {
+                return Err(DocumentError::RevisionConflict);
+            }
         }
         delete_node(&transaction, &node)?;
         transaction.commit()?;
@@ -1521,7 +1528,10 @@ mod tests {
                 first_chapter.id,
                 "Kapitel 1",
                 0,
-                &[first_scene.id, second_scene.id],
+                &[
+                    (first_scene.id, &renamed.title, renamed.revision),
+                    (second_scene.id, &second_scene.title, second_scene.revision)
+                ],
             ),
             Err(DocumentError::RevisionConflict)
         ));
@@ -1531,7 +1541,10 @@ mod tests {
                 first_chapter.id,
                 "Kapitel 1",
                 0,
-                &[second_scene.id, first_scene.id],
+                &[
+                    (second_scene.id, &second_scene.title, second_scene.revision),
+                    (first_scene.id, &renamed.title, renamed.revision),
+                ],
             )
             .expect("exactly displayed chapter should delete");
 
@@ -1866,7 +1879,13 @@ mod tests {
             .rename(project.id, scene.id, "  Titel  ", "Benannt")
             .unwrap();
         repository
-            .delete(project.id, chapter.id, "", 0, &[scene.id])
+            .delete(
+                project.id,
+                chapter.id,
+                "",
+                0,
+                &[(scene.id, "Benannt", scene.revision)],
+            )
             .unwrap();
         assert_eq!(repository.list(project.id).unwrap(), []);
     }
