@@ -114,6 +114,20 @@ dauerhafte Prüfpfad `save-win32-scene` und `read-saved-win32-scene` bestätigte
 Text und Revision 1 im isolierten SQLite-Abbild; veränderte Dateibytes sperren das Wiederöffnen vor
 dem Rollenstart. Produktdaten und WebView2 bleiben gesperrt.
 
+## Grobe Fortschrittseinschätzung · 30. November 2026
+
+**Rund 75 % für das Gesamtprojekt bis einschließlich M6/Version 0.2** (plausibler Bereich 70–80 %).
+Für den nutzbaren Funktionsumfang von Version 0.1 schätzen wir rund **90 %** (85–92 %). Die
+Bezugsgröße der Gesamtschätzung entspricht der vom 25. November. Der Anstieg von rund 72 auf 75 %
+beruht vor allem auf dem DOCX-v2-Austausch mit Word und LibreOffice, den funktionalen
+Drehbuchnachweisen sowie den Speicher- und Bedienkorrekturen im Studio. Die Werte gewichten
+Arbeitsumfang und verbleibende Abnahmerisiken. Sie erlauben keine Umrechnung in verbleibende
+Kalendertage.
+
+Für eine stabile 0.1 fallen insbesondere die produktweite Netzisolation, die Prüfung am zweiten
+physischen Rechner und die Abnahme mit realen KI-Providern ins Gewicht. Zum Gesamtumfang gehören
+außerdem die für M6 geplanten Bildvarianten und Kartenfunktionen.
+
 ## Grobe Fortschrittseinschätzung · 25. November 2026
 
 Für den aktuellen Entwicklungszweig schätzen wir den Gesamtstand einschließlich M6/Version 0.2 auf

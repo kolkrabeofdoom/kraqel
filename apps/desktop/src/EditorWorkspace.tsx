@@ -103,6 +103,12 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [view, setView] = useState<WorkspaceView>("manuscript");
   const [docxChapter, setDocxChapter] = useState<EntityId | null>(null);
   const [importing, setImporting] = useState(false);
+  const [sceneNotice, setSceneNotice] = useState("");
+  const sceneRequest = useRef(false);
+  const sceneActivity = useRef(0);
+  const noteSceneActivity = useCallback(() => {
+    sceneActivity.current++;
+  }, []);
   const outlineHeading = useRef<HTMLHeadingElement>(null);
   const [deleting, setDeleting] = useState(false);
   const docxHeading = useRef<HTMLHeadingElement>(null);
@@ -113,6 +119,13 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       "Die aktive Szene konnte nicht gespeichert werden. Der Entwurf bleibt im Editor geöffnet.",
     );
     return false;
+  };
+  const leaveIfSaved = async (leave: () => void) => {
+    const activity = ++sceneActivity.current;
+    if ((await mayLeave()) && sceneActivity.current === activity) {
+      setSceneNotice("");
+      leave();
+    }
   };
   useEffect(() => {
     if (docxChapter) docxHeading.current?.focus();
@@ -158,61 +171,59 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     }
   };
 
-  const addScene = async (chapterId: EntityId) => {
-    if (!(await mayLeave())) return;
+  const createOrImportScene = async (
+    create: () => Promise<DocumentNode | null>,
+    errorMessage: string,
+  ) => {
+    if (sceneRequest.current || deleting) return;
+    sceneRequest.current = true;
+    const initialActivity = ++sceneActivity.current;
+    setImporting(true);
+    setSceneNotice("");
     try {
-      const number =
-        workspace.documents.filter(({ parentId }) => parentId === chapterId).length + 1;
-      const node = await createDocument({
-        projectId: workspace.project.id,
-        parentId: chapterId,
-        kind: "scene",
-        title: `Szene ${number}`,
-      });
+      if (!(await mayLeave())) return;
+      const node = await create();
+      if (!node) return;
       setWorkspace((current) => ({ ...current, documents: [...current.documents, node] }));
-      setActiveId(node.id);
+      if (sceneActivity.current === initialActivity) {
+        setActiveId(node.id);
+        setError(null);
+      } else {
+        setSceneNotice("Die neue Szene ist im Manuskriptbaum verfügbar.");
+      }
     } catch {
-      setError("Die Szene konnte nicht angelegt werden.");
+      setError(errorMessage);
+    } finally {
+      setImporting(false);
+      sceneRequest.current = false;
     }
   };
 
-  const importScene = async (chapterId: EntityId) => {
-    if (importing) return;
-    if (!(await mayLeave())) return;
-    setImporting(true);
-    try {
-      const node = await importTextDocument(workspace.project.id, chapterId);
-      if (!node) return;
-      setWorkspace((current) => ({ ...current, documents: [...current.documents, node] }));
-      setActiveId(node.id);
-      setError(null);
-    } catch {
-      setError(
-        "Die Textdatei konnte nicht importiert werden. Unterstützt werden UTF-8-Dateien bis 2 MiB.",
-      );
-    } finally {
-      setImporting(false);
-    }
-  };
+  const addScene = (chapterId: EntityId) =>
+    createOrImportScene(
+      () =>
+        createDocument({
+          projectId: workspace.project.id,
+          parentId: chapterId,
+          kind: "scene",
+          title: `Szene ${workspace.documents.filter(({ parentId }) => parentId === chapterId).length + 1}`,
+        }),
+      "Die Szene konnte nicht angelegt werden.",
+    );
+
+  const importScene = (chapterId: EntityId) =>
+    createOrImportScene(
+      () => importTextDocument(workspace.project.id, chapterId),
+      "Die Textdatei konnte nicht importiert werden. Unterstützt werden UTF-8-Dateien bis 2 MiB.",
+    );
 
   const importDocx = async () => {
-    if (!docxChapter || importing) return;
-    if (!(await mayLeave())) return;
-    setImporting(true);
-    try {
-      const node = await importDocxDocument(workspace.project.id, docxChapter);
-      if (!node) return;
-      setWorkspace((current) => ({ ...current, documents: [...current.documents, node] }));
-      setActiveId(node.id);
-      setError(null);
-    } catch {
-      setError(
-        "Das DOCX-Dokument konnte nicht importiert werden. Es ist beschädigt, zu groß oder enthält nicht unterstützte Inhalte (zum Beispiel Tabellen, Bilder oder Listen).",
-      );
-    } finally {
-      setImporting(false);
-      setDocxChapter(null);
-    }
+    if (!docxChapter || sceneRequest.current) return;
+    await createOrImportScene(
+      () => importDocxDocument(workspace.project.id, docxChapter),
+      "Das DOCX-Dokument konnte nicht importiert werden. Es ist beschädigt, zu groß oder enthält nicht unterstützte Inhalte (zum Beispiel Tabellen, Bilder oder Listen).",
+    );
+    setDocxChapter(null);
   };
 
   const renameNode = async (node: DocumentNode, title: string) => {
@@ -275,6 +286,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
 
   const deleteNode = async (node: DocumentNode, childIds: readonly EntityId[]) => {
     if (deleting) return;
+    noteSceneActivity();
     const trigger = document.activeElement;
     const affectsActive =
       activeId !== null && (activeId === node.id || childIds.includes(activeId));
@@ -327,9 +339,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           <button
             type="button"
             className="secondary project-overview-button"
-            onClick={async () => {
-              if (await mayLeave()) onClose();
-            }}
+            onClick={() => void leaveIfSaved(onClose)}
           >
             Projektübersicht
           </button>
@@ -352,9 +362,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                     type="button"
                     className={view === item.view ? "active" : "secondary"}
                     aria-current={view === item.view ? "page" : undefined}
-                    onClick={async () => {
-                      if (await mayLeave()) setView(item.view);
-                    }}
+                    onClick={() => void leaveIfSaved(() => setView(item.view))}
                   >
                     {item.label}
                   </button>
@@ -382,15 +390,11 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   key={chapter.id}
                   chapter={chapter}
                   activeId={activeId}
-                  onSelect={async (id) => {
-                    if (await mayLeave()) setActiveId(id);
-                  }}
+                  onSelect={(id) => void leaveIfSaved(() => setActiveId(id))}
                   onAddScene={addScene}
                   onImportScene={importScene}
-                  onImportDocx={async (id) => {
-                    if (await mayLeave()) setDocxChapter(id);
-                  }}
-                  importing={importing || docxChapter !== null}
+                  onImportDocx={(id) => void leaveIfSaved(() => setDocxChapter(id))}
+                  importing={importing || deleting || docxChapter !== null}
                   canMoveUp={index > 0}
                   canMoveDown={index < tree.length - 1}
                   onMove={moveNode}
@@ -431,12 +435,14 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 {error}
               </p>
             ) : null}
+            {sceneNotice && <p role="status">{sceneNotice}</p>}
             {loading ? <p className="empty-editor">Szene wird geladen …</p> : null}
             {!loading && stored ? (
               <RichTextEditor
                 key={stored.node.id}
                 projectId={workspace.project.id}
                 stored={stored}
+                onEdit={noteSceneActivity}
                 onRevision={updateDocumentRevision}
                 pendingSave={pendingSave}
               />
@@ -586,6 +592,7 @@ function ChapterTree({
           type="button"
           className="icon-button"
           aria-label={`Neue Szene in ${chapter.title || "Ohne Titel"}`}
+          disabled={importing}
           onClick={() => void onAddScene(chapter.id)}
         >
           +
@@ -752,10 +759,12 @@ function RichTextEditor({
   projectId,
   stored,
   onRevision,
+  onEdit,
   pendingSave,
 }: {
   readonly projectId: Workspace["project"]["id"];
   readonly stored: StoredDocument;
+  readonly onEdit: () => void;
   readonly onRevision: (id: EntityId, revision: number) => void;
   readonly pendingSave: React.RefObject<(() => Promise<boolean>) | null>;
 }) {
@@ -787,6 +796,7 @@ function RichTextEditor({
       },
     },
     onUpdate: ({ editor: current }) => {
+      onEdit();
       const document = current.getJSON();
       const content: EditorDocument = { version: editorDocumentVersion(document), document };
       setWordCount(countWords(current.getText({ blockSeparator: " " })));

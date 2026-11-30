@@ -116,6 +116,12 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
   }
 
   const data = execute(command, request);
+  if (command === "import_text_document" && sessionStorage.getItem("kraqel-e2e-hold-text-import")) {
+    sessionStorage.setItem("kraqel-e2e-hold-text-import", "ready");
+    await new Promise<void>((resolve) =>
+      window.addEventListener("kraqel-e2e-release-import", () => resolve(), { once: true }),
+    );
+  }
   return {
     contractVersion: version,
     requestId: request.requestId,

@@ -217,7 +217,21 @@ test("Textimport ergänzt eine editierbare Szene und behandelt Abbruch neutral",
   await page.getByRole("button", { name: "Projekt anlegen" }).click();
   const chapter = page.locator(".tree-chapter").filter({ hasText: "Kapitel 1" });
 
+  const original = page.getByRole("textbox", { name: "Text von Szene 1" });
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-text-import", "1"));
   await chapter.getByRole("button", { name: "Import: Textdatei in Kapitel 1" }).click();
+  await expect(chapter.getByRole("button", { name: "Neue Szene in Kapitel 1" })).toBeDisabled();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-text-import")))
+    .toBe("ready");
+  await original.fill("Der lokale Entwurf bleibt offen.");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-text-import");
+    window.dispatchEvent(new Event("kraqel-e2e-release-import"));
+  });
+  await expect(page.getByText("Die neue Szene ist im Manuskriptbaum verfügbar.")).toBeVisible();
+  await expect(original).toHaveText("Der lokale Entwurf bleibt offen.");
+  await chapter.getByRole("button", { name: "importierte-szene", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Text von importierte-szene" })).toContainText(
     "Importierter Text",
   );
@@ -225,6 +239,9 @@ test("Textimport ergänzt eine editierbare Szene und behandelt Abbruch neutral",
   await chapter.getByLabel("Neuer Titel für importierte-szene").fill("Ankunft");
   await chapter.getByRole("button", { name: "Speichern" }).click();
   await expect(chapter.getByRole("button", { name: "Ankunft", exact: true })).toBeVisible();
+
+  await chapter.getByRole("button", { name: "Szene 1", exact: true }).click();
+  await expect(original).toHaveText("Der lokale Entwurf bleibt offen.");
 
   await page.evaluate(() => localStorage.setItem("kraqel-e2e-cancel-text-import", "1"));
   const scenesBeforeCancel = await chapter.locator(".scene-row").count();

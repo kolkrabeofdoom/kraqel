@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Entwürfe im Studio · 30. November 2026.** Bei Szenenanlage, Text- und DOCX-Import behält eine
+zwischenzeitliche Eingabe oder Navigation Vorrang vor dem automatischen Öffnen der neuen Szene. Die
+neue Szene ist im Manuskriptbaum verfügbar. Die Dublettenübernahme der Story-Bibel setzt einen
+gespeicherten Zielstand voraus. Der Bedienlauf prüft die geänderte Eigenschaft in der Vorschau und
+im zusammengeführten Eintrag. [Manuskript-Bedienlauf](../apps/desktop/e2e/m1-editor.spec.ts) ·
+[Story-Bibel-Bedienlauf](../apps/desktop/e2e/story-bible.spec.ts)
+
 **Manuskript und Planung · 30. November 2026.** Ein Löschversuch im Manuskriptbaum schließt die
 aktive Szene erst nach bestätigter Löschung. Ein ungelöster Autosave-Konflikt erhält den lokalen
 Entwurf. Story-Bibel, Dublettenzusammenführung, Plotboard, Zeitebenen und gespeicherte

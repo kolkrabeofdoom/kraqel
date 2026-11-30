@@ -138,6 +138,16 @@ test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten 
     "Rolle: „Navigatorin“ bleibt statt „Späherin“",
   );
 
+  const merge = page.getByRole("button", { name: "Dublette in „Mara“ zusammenführen" });
+  const role = page.getByPlaceholder("Wert").first();
+  await role.fill("Steuerfrau");
+  await expect(merge).toBeDisabled();
+  await expect(
+    page.getByText("Speichere die Änderungen am geöffneten Eintrag", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Eintrag speichern" }).click();
+  await expect(merge).toBeEnabled();
+  await expect(page.locator(".merge-preview")).toContainText("„Steuerfrau“ bleibt");
   await page.getByRole("button", { name: "Dublette in „Mara“ zusammenführen" }).click();
   const finalize = page.getByRole("button", {
     name: "„Mara doppelt“ in „Mara“ übernehmen und Dublette löschen",
@@ -155,7 +165,7 @@ test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten 
   await expect(page.getByText("2 Einträge", { exact: true })).toBeVisible();
   await expect(entityList.getByRole("button", { name: /Mara doppelt/ })).toHaveCount(0);
   await expect(page.getByLabel("Eigenschaftsname").nth(1)).toHaveValue("Herkunft");
-  await expect(page.getByPlaceholder("Wert").first()).toHaveValue("Navigatorin");
+  await expect(page.getByPlaceholder("Wert").first()).toHaveValue("Steuerfrau");
   await expect(page.locator(".relation-list")).toContainText("Mara → bewacht → Archiv");
   await expect(page.locator(".backlink-list")).toContainText("Szene 1");
 

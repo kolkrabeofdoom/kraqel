@@ -33,6 +33,16 @@ interface PropertyDraft {
   readonly value: string;
 }
 
+function collectProperties(rows: readonly PropertyDraft[]): Record<string, string> | null {
+  const values: Record<string, string> = Object.create(null);
+  for (const row of rows) {
+    const key = row.key.trim();
+    if (!key || Object.hasOwn(values, key)) return null;
+    values[key] = row.value;
+  }
+  return values;
+}
+
 const entityKinds: readonly EntityKind[] = ["character", "location", "faction", "item"];
 
 export function StoryBible({
@@ -310,39 +320,62 @@ function EntityEditor({
     : (mergeCandidates[0]?.id ?? "");
   const mergeSource = mergeCandidates.find(({ id }) => id === selectedMergeSourceId);
   const mergePropertyAdditions = mergeSource
-    ? Object.keys(mergeSource.properties).filter((key) => !(key in details.entity.properties))
+    ? Object.keys(mergeSource.properties).filter(
+        (key) => !Object.hasOwn(details.entity.properties, key),
+      )
     : [];
   const mergePropertyConflicts = mergeSource
     ? Object.keys(mergeSource.properties).filter(
         (key) =>
-          key in details.entity.properties &&
+          Object.hasOwn(details.entity.properties, key) &&
           mergeSource.properties[key] !== details.entity.properties[key],
       )
     : [];
   const sceneTitle = documents.find(({ id }) => id === activeDocumentId)?.title;
 
+  const propertyMap = collectProperties(properties);
+  const savedProperties = details.entity.properties;
+  const hasDraft =
+    name !== details.entity.name ||
+    kind !== details.entity.kind ||
+    !propertyMap ||
+    Object.keys(savedProperties).length !== properties.length ||
+    Object.entries(propertyMap).some(
+      ([key, value]) => !Object.hasOwn(savedProperties, key) || savedProperties[key] !== value,
+    );
+
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    const propertyMap: Record<string, string> = {};
-    for (const property of properties) {
-      const key = property.key.trim();
-      if (!key || key in propertyMap) {
-        onError("Eigenschaftsnamen müssen eindeutig und nicht leer sein.");
-        return;
-      }
-      propertyMap[key] = property.value;
+    if (busy) return;
+    if (!propertyMap) {
+      onError("Eigenschaftsnamen müssen eindeutig und nicht leer sein.");
+      return;
     }
+    setBusy(true);
     try {
-      await updateStoryEntity({
+      const saved = await updateStoryEntity({
         projectId: details.entity.projectId,
         entityId: details.entity.id,
         kind,
         name,
         properties: propertyMap,
       });
-      await onChanged(details.entity.id);
+      setName(saved.name);
+      setKind(saved.kind);
+      setProperties(
+        properties.map((row) => ({
+          ...row,
+          key: row.key.trim(),
+          value: saved.properties[row.key.trim()] ?? row.value,
+        })),
+      );
+      await onChanged(details.entity.id).catch(() =>
+        onError("Der Eintrag wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden."),
+      );
     } catch {
       onError("Der Story-Bibel-Eintrag konnte nicht gespeichert werden.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -364,7 +397,7 @@ function EntityEditor({
   };
 
   const mergeDuplicate = async () => {
-    if (!mergeSource || busy) return;
+    if (!mergeSource || busy || hasDraft) return;
     const trigger = document.activeElement;
     setBusy(true);
     setMergeStatus("Einträge werden zusammengeführt …");
@@ -426,6 +459,7 @@ function EntityEditor({
         <div className="form-row">
           <label htmlFor="edit-entity-kind">Art</label>
           <select
+            disabled={busy}
             id="edit-entity-kind"
             value={kind}
             onChange={(event) => setKind(event.currentTarget.value as EntityKind)}
@@ -439,6 +473,7 @@ function EntityEditor({
           <label htmlFor="edit-entity-name">Name</label>
           <input
             ref={nameField}
+            readOnly={busy}
             id="edit-entity-name"
             value={name}
             maxLength={240}
@@ -446,7 +481,7 @@ function EntityEditor({
             onChange={(event) => setName(event.currentTarget.value)}
           />
         </div>
-        <fieldset>
+        <fieldset disabled={busy}>
           <legend>Freie Eigenschaften</legend>
           {properties.map((property) => (
             <div className="property-row" key={property.id}>
@@ -505,7 +540,9 @@ function EntityEditor({
             + Eigenschaft
           </button>
         </fieldset>
-        <button type="submit">Eintrag speichern</button>
+        <button type="submit" disabled={busy}>
+          Eintrag speichern
+        </button>
       </form>
 
       <section className="detail-section" aria-labelledby="merge-duplicates-title">
@@ -514,7 +551,7 @@ function EntityEditor({
           Der geöffnete Eintrag „{details.entity.name}“ bleibt erhalten. Fehlende Eigenschaften und
           alle Referenzen des gewählten Dubletts werden übernommen; bei unterschiedlichen Werten
           gewinnt der geöffnete Eintrag. Das gilt auch für visuelle Profile; Ausschlüsse werden
-          vereinigt. Ungespeicherte Änderungen bitte vorher speichern.
+          vereinigt.
         </p>
         {mergeCandidates.length ? (
           <div className="merge-entity-panel">
@@ -552,12 +589,18 @@ function EntityEditor({
                 ) : null}
               </div>
             ) : null}
+            {hasDraft && (
+              <p>
+                Speichere die Änderungen am geöffneten Eintrag, bevor du die Dublette
+                zusammenführst.
+              </p>
+            )}
             {mergeSource && (
               <DeleteConfirmation
                 key={mergeSource.id}
                 label={`Dublette in „${details.entity.name}“ zusammenführen`}
                 confirmLabel={`„${mergeSource.name}“ in „${details.entity.name}“ übernehmen und Dublette löschen`}
-                busy={busy}
+                busy={busy || hasDraft}
                 onConfirm={mergeDuplicate}
               />
             )}
