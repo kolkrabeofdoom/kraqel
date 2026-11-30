@@ -5166,6 +5166,39 @@ mod tests {
         check_conflict_copy(&state, &loaded);
     }
 
+    fn check_unconfirmed_receipts(
+        state: &AppState,
+        receipts: &super::draft_copy::Receipts,
+        conflicting_request: &super::SaveSceneDraftCopyRequest,
+        source_revision: u64,
+    ) {
+        use super::draft_copy::{Action, Receipts};
+        let forgotten = Receipts::default();
+        assert_eq!(
+            forgotten
+                .handle(
+                    state,
+                    REQUEST_ID,
+                    conflicting_request.clone(),
+                    Action::Confirm
+                )
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        let revised = super::SaveSceneDraftCopyRequest {
+            expected_revision: source_revision,
+            ..conflicting_request.clone()
+        };
+        assert_eq!(
+            receipts
+                .handle(state, REQUEST_ID, revised, Action::Confirm)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+    }
+
     fn check_conflict_copy(state: &AppState, loaded: &super::StoredDocumentResponse) {
         use super::draft_copy::{Action, Receipts};
         let receipts = Receipts::default();
@@ -5196,6 +5229,16 @@ mod tests {
             .unwrap();
         assert_eq!(copy.content, conflicting_request.content);
         assert_eq!(copy.node.parent_id, scene.parent_id);
+        let first_title = format!("{} (Entwurf)", scene.title);
+        assert_eq!(copy.node.title, first_title);
+        let fresh_copy = || super::SaveSceneDraftCopyRequest {
+            copy_id: kraqel_domain::EntityId::new().to_string(),
+            ..conflicting_request.clone()
+        };
+        let second = receipts
+            .handle(state, REQUEST_ID, fresh_copy(), Action::Save)
+            .unwrap();
+        assert_eq!(second.node.title, format!("{} (Entwurf 2)", scene.title));
         assert_eq!(copy.node.revision, 0);
         assert_eq!(copy.node.id.to_string(), conflicting_request.copy_id);
         assert_eq!(
@@ -5215,30 +5258,7 @@ mod tests {
                 .unwrap(),
             copy
         );
-        let forgotten = Receipts::default();
-        assert_eq!(
-            forgotten
-                .handle(
-                    state,
-                    REQUEST_ID,
-                    conflicting_request.clone(),
-                    Action::Confirm
-                )
-                .unwrap_err()
-                .code,
-            CommandErrorCode::Conflict
-        );
-        let revised = super::SaveSceneDraftCopyRequest {
-            expected_revision: scene.revision,
-            ..conflicting_request.clone()
-        };
-        assert_eq!(
-            receipts
-                .handle(state, REQUEST_ID, revised, Action::Confirm)
-                .unwrap_err()
-                .code,
-            CommandErrorCode::Conflict
-        );
+        check_unconfirmed_receipts(state, &receipts, &conflicting_request, scene.revision);
         super::rename_document_impl(
             state,
             REQUEST_ID,
@@ -5250,6 +5270,10 @@ mod tests {
             },
         )
         .unwrap();
+        let next = receipts
+            .handle(state, REQUEST_ID, fresh_copy(), Action::Save)
+            .unwrap();
+        assert_eq!(next.node.title, first_title);
         assert_eq!(
             receipts
                 .handle(state, REQUEST_ID, conflicting_request, Action::Save)

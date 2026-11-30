@@ -176,6 +176,61 @@ test("Drehbuchrollen bleiben nach Autosave und Wiederöffnen über die Tastatur 
   ).toHaveText("Schwarzblende im Archiv. Ende.");
 });
 
+test("Eine inzwischen bearbeitete Konfliktkopie bleibt bei der ausdrücklichen Zusatzkopie erhalten", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Projektname").fill("Zwei Kolkraben");
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  const editor = page.getByRole("textbox", { name: "Text von Szene 1", exact: true });
+  await expect(editor).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto("/");
+  const reopen = other.getByRole("button", { name: /Zwei Kolkraben.*Öffnen/u });
+  await reopen.click();
+  const original = other.getByRole("textbox", { name: "Text von Szene 1", exact: true });
+  await original.fill("Die gespeicherte Fassung.");
+  await other.getByRole("button", { name: "Projektübersicht" }).click();
+
+  await editor.fill("Mein lokaler Entwurf.");
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-lose-draft-copy-response", "1"));
+  await page.getByRole("button", { name: "Entwurf als eigene Szene speichern" }).click();
+  await expect(
+    page.getByText(/Die Sicherung als eigene Szene konnte nicht bestätigt werden/),
+  ).toBeVisible();
+  await reopen.click();
+  await other.getByRole("button", { name: "Szene 1 (Entwurf)", exact: true }).click();
+  const firstCopy = other.getByRole("textbox", { name: "Text von Szene 1 (Entwurf)", exact: true });
+  await firstCopy.fill("In der zweiten Sitzung fortgeschrieben.");
+  await other.getByRole("button", { name: "Projektübersicht" }).click();
+
+  await page.getByRole("button", { name: "Sicherung erneut bestätigen" }).click();
+  await page
+    .getByRole("button", { name: "Speichern mit derselben Kennung erneut versuchen" })
+    .click();
+  const propose = page.getByRole("button", { name: "Weitere Kopie anlegen …" });
+  await propose.click();
+  const confirm = page.getByRole("button", { name: "Zusätzliche Szene jetzt anlegen" });
+  await page.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(editor).toHaveText("Mein lokaler Entwurf.");
+  await reopen.click();
+  await expect(original).toHaveText("Die gespeicherte Fassung.");
+  await expect(other.locator(".scene-button")).toHaveCount(2);
+  await other.getByRole("button", { name: "Szene 1 (Entwurf)", exact: true }).click();
+  await expect(firstCopy).toHaveText("In der zweiten Sitzung fortgeschrieben.");
+
+  await propose.click();
+  await confirm.click();
+  const newCopy = page.getByRole("textbox", { name: "Text von Szene 1 (Entwurf 2)", exact: true });
+  await expect(newCopy).toHaveText("Mein lokaler Entwurf.");
+  await other.getByRole("button", { name: "Projektübersicht" }).click();
+  await reopen.click();
+  await expect(other.locator(".scene-button")).toHaveCount(3);
+  await other.getByRole("button", { name: "Szene 1 (Entwurf)", exact: true }).click();
+  await expect(firstCopy).toHaveText("In der zweiten Sitzung fortgeschrieben.");
+});
+
 test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent", async ({
   page,
 }) => {

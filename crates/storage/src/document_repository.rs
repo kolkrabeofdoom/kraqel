@@ -426,15 +426,7 @@ impl<'database> DocumentRepository<'database> {
             return Err(DocumentError::RevisionConflict);
         }
         let parent = source.parent_id.ok_or(DocumentError::InvalidStoredData)?;
-        let suffix = " (Entwurf)";
-        let original = source.title.trim();
-        let base = if original.is_empty() {
-            "Ohne Titel"
-        } else {
-            original
-        };
-        let mut title: String = base.chars().take(240 - suffix.len()).collect();
-        title.push_str(suffix);
+        let title = conflict_copy_title(&transaction, project_id, parent, &source.title)?;
         let (node, plain_text) =
             insert_scene_content(&transaction, project_id, parent, copy_id, &title, &content)?;
         transaction.commit()?;
@@ -826,6 +818,41 @@ impl<'database> DocumentRepository<'database> {
         delete_node(&transaction, &node)?;
         transaction.commit()?;
         Ok(())
+    }
+}
+
+fn conflict_copy_title(
+    transaction: &Transaction<'_>,
+    project: ProjectId,
+    chapter: EntityId,
+    source_title: &str,
+) -> Result<String, DocumentError> {
+    let mut statement = transaction.prepare(
+        "SELECT title FROM document
+         WHERE project_id = ?1 AND parent_id = ?2 AND title GLOB '* (Entwurf*)'",
+    )?;
+    let occupied: BTreeSet<String> = statement
+        .query_map(params![project.to_string(), chapter.to_string()], |row| {
+            row.get(0)
+        })?
+        .collect::<Result<_, _>>()?;
+    let base = match source_title.trim() {
+        "" => "Ohne Titel",
+        title => title,
+    };
+    let mut number = 1_usize;
+    loop {
+        let suffix = if number == 1 {
+            " (Entwurf)".to_owned()
+        } else {
+            format!(" (Entwurf {number})")
+        };
+        let mut title: String = base.chars().take(240 - suffix.len()).collect();
+        title.push_str(&suffix);
+        if !occupied.contains(&title) {
+            return Ok(title);
+        }
+        number += 1;
     }
 }
 

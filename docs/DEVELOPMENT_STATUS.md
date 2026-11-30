@@ -1,5 +1,13 @@
 # Entwicklungsstatus
 
+**Studio: zusätzliche Szene nach Konflikt an einer Kopie · 30. November 2026.** Hat eine zweite
+Sitzung eine unbestätigte Konfliktkopie weiterbearbeitet, kann der offene lokale Entwurf separat
+gesichert werden. Nach abgewiesener Prüfung und abgewiesenem Speicherauftrag mit derselben Kennung
+verlangt das Studio eine ausdrückliche Bestätigung für die zusätzliche Szene. Beim Abbrechen bleiben
+beide Fassungen erhalten. SQLite vergibt den ersten freien Entwurfstitel im Quellkapitel, etwa
+„Szene 1 (Entwurf 2)“. Der Zwei-Sitzungs-Bedienlauf prüft die getrennten Texte und die Anzahl der
+Szenen nach dem Wiederöffnen.
+
 **Studio: fehlende Bestätigung einer Konfliktkopie · 30. November 2026.** Meldet das Studio eine
 unbestätigte Kopie, prüft „Sicherung erneut bestätigen“ den bereits erteilten Auftrag. Eine zweite
 Sitzung kann die Kopie schon sehen, wenn die Antwort nach der Anlage verloren ging. Kann der

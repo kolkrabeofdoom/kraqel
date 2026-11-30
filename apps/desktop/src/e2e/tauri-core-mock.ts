@@ -535,14 +535,17 @@ function execute(
           retryable: false,
         };
 
-      const suffix = " (Entwurf)";
-      const title =
-        Array.from(source.title || "Ohne Titel")
-          .slice(0, 240 - suffix.length)
-          .join("") + suffix;
-      const position = project.documents.filter(
-        ({ node }) => node.parentId === source.parentId,
-      ).length;
+      const siblings = project.documents.filter(({ node }) => node.parentId === source.parentId);
+      const titles = new Set(siblings.map(({ node }) => node.title));
+      const base = Array.from(source.title.trim() || "Ohne Titel");
+      let number = 1;
+      let title;
+      do {
+        const suffix = number === 1 ? " (Entwurf)" : ` (Entwurf ${number})`;
+        title = base.slice(0, 240 - suffix.length).join("") + suffix;
+        number++;
+      } while (titles.has(title));
+      const position = siblings.length;
       const node = { ...source, id: copyId, title, position, revision: 0 };
       const content = structuredClone(payload.content);
       const copy = { node, content, plainText: plainTextFromDocument(content) };

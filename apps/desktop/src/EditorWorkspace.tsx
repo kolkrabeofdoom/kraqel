@@ -826,9 +826,9 @@ function RichTextEditor({
   const copyRequest = useRef<SceneDraftCopyRequest | null>(null);
   const copyPending = useRef(false);
   const [copying, setCopying] = useState(false);
-  const [copyState, setCopyState] = useState<"initial" | "unconfirmed" | "checked" | "changed">(
-    "initial",
-  );
+  const [copyState, setCopyState] = useState<
+    "initial" | "unconfirmed" | "checked" | "changed" | "blocked" | "additional"
+  >("initial");
   const [wordCount, setWordCount] = useState(countWords(stored.plainText));
   const [focusMode, setFocusMode] = useState(false);
   const persist = useCallback(
@@ -901,14 +901,15 @@ function RichTextEditor({
     };
   }, [autosave, pendingSave]);
 
-  const resolveDraftCopy = async (action: "save" | "confirm") => {
+  const resolveDraftCopy = async (action: "save" | "confirm" | "additional") => {
     if (!editor || !revisionConflict || copyPending.current || autosave.snapshot.status !== "error")
       return;
+    if (action === "additional" && copyState !== "additional") return;
     copyPending.current = true;
     setCopying(true);
     editor.setEditable(false, false);
     try {
-      if (!copyRequest.current) {
+      if (!copyRequest.current || action === "additional") {
         if (action === "confirm") throw new Error("Missing copy request");
         const copyId = parseEntityId(crypto.randomUUID());
         if (!copyId) throw new Error("Invalid scene ID");
@@ -921,14 +922,23 @@ function RichTextEditor({
           content: { version: editorDocumentVersion(document), document },
         };
       }
-      const copy = await requestSceneDraftCopy(action, copyRequest.current);
+      const copy = await requestSceneDraftCopy(
+        action === "confirm" ? "confirm" : "save",
+        copyRequest.current,
+      );
       autosave.dispose();
       onDraftCopied(copy);
-    } catch {
+    } catch (cause) {
       editor.setEditable(true, false);
-      setCopyState(
-        action === "confirm" ? "checked" : copyRequest.current ? "unconfirmed" : "initial",
-      );
+      if (action === "confirm") setCopyState("checked");
+      else if (
+        action === "save" &&
+        copyState === "checked" &&
+        cause instanceof KraqelCommandError &&
+        cause.code === "CONFLICT"
+      )
+        setCopyState("blocked");
+      else setCopyState(copyRequest.current ? "unconfirmed" : "initial");
     } finally {
       copyPending.current = false;
       setCopying(false);
@@ -958,7 +968,28 @@ function RichTextEditor({
                   Die gespeicherte Szene hat eine andere Revision. Dein Entwurf bleibt hier
                   geöffnet.
                 </span>
-                {copyState === "unconfirmed" || copyState === "checked" ? (
+                {copyState === "blocked" || copyState === "additional" ? (
+                  <div role="group" aria-label="Weitere Konfliktkopie">
+                    <span>
+                      Der Speicherauftrag mit der bisherigen Kennung wurde abgewiesen. Für deinen
+                      offenen Entwurf kannst du eine zusätzliche Szene anlegen.
+                    </span>
+                    {copyState === "blocked" ? (
+                      <button type="button" onClick={() => setCopyState("additional")}>
+                        Weitere Kopie anlegen …
+                      </button>
+                    ) : (
+                      <>
+                        <button type="button" onClick={() => void resolveDraftCopy("additional")}>
+                          Zusätzliche Szene jetzt anlegen
+                        </button>
+                        <button type="button" autoFocus onClick={() => setCopyState("blocked")}>
+                          Abbrechen
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : copyState === "unconfirmed" || copyState === "checked" ? (
                   <>
                     <span role="alert">
                       Die Sicherung als eigene Szene konnte nicht bestätigt werden. Dein Entwurf
