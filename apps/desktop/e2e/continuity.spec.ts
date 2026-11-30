@@ -23,7 +23,7 @@ test("Kontinuitätsprüfung belegt einen Offline-Befund und führt zur Szene", a
   await createForm.getByRole("button", { name: "+ Eintrag" }).click();
   await expect(page.getByRole("heading", { level: 3, name: "Corax" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Manuskript" }).click();
+  await page.getByRole("button", { name: "Manuskript", exact: true }).click();
   await firstChapter.getByRole("button", { name: "Szene 1", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Text von Szene 1" })).toBeVisible();
 
@@ -44,7 +44,7 @@ test("Kontinuitätsprüfung belegt einen Offline-Befund und führt zur Szene", a
   await expect(source).toBeVisible();
   await source.click();
 
-  await expect(page.getByRole("button", { name: "Manuskript" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Manuskript", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );

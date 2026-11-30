@@ -65,7 +65,7 @@ test("Plotboard verbindet Metadaten, Reihenfolge und Manuskript-Rücksprung", as
   await expect(page.getByRole("textbox", { name: "Handlungsstrang" })).toBeFocused();
 
   await page.locator(".plot-card").first().getByRole("button", { name: "Szene 2" }).click();
-  await expect(page.getByRole("button", { name: "Manuskript" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Manuskript", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );

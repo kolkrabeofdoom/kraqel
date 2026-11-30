@@ -40,7 +40,7 @@ test("Versionen prüfen Snapshot, Diff und explizite lokale Commits", async ({ p
   await expect(page.getByLabel("Commitnachricht")).toHaveValue(
     "Nachtrag für den nächsten Snapshot",
   );
-  await page.getByRole("button", { name: "Manuskript" }).click();
+  await page.getByRole("button", { name: "Manuskript", exact: true }).click();
   const changedText = "Corax katalogisiert eine Teekanne und entdeckt solidarische Fußnoten.";
   await editor.fill(changedText);
   await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible({ timeout: 5_000 });

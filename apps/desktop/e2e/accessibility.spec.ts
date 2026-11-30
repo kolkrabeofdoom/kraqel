@@ -86,7 +86,7 @@ test("Kernablauf bleibt per Tastatur erreichbar und zeigt den Fokus", async ({ p
     page.getByRole("heading", { level: 1, name: "Die barrierearme Bibliothek" }),
   ).toBeVisible();
 
-  const manuscript = page.getByRole("button", { name: "Manuskript" });
+  const manuscript = page.getByRole("button", { name: "Manuskript", exact: true });
   await tabTo(page, manuscript);
   await expectVisibleFocus(manuscript);
   await expect(manuscript).toHaveAttribute("aria-current", "page");

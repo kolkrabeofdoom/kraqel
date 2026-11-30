@@ -88,7 +88,7 @@ test("Timelines verbinden relative und absolute Zeit mit Szene und Entität", as
     .getByRole("button", { name: "Szene: Szene 1" });
   await expect(sceneLink).toBeVisible();
   await sceneLink.click();
-  await expect(page.getByRole("button", { name: "Manuskript" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Manuskript", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );

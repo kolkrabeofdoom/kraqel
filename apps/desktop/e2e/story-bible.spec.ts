@@ -54,7 +54,7 @@ test("Story-Bibel verbindet Suche, gerichtete Beziehung und Szenen-Rückverweis"
   await expect(backlink).toBeVisible();
   await backlink.click();
 
-  await expect(page.getByRole("button", { name: "Manuskript" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Manuskript", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );

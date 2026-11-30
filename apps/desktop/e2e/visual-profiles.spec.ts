@@ -44,7 +44,7 @@ test("Visuelle Profile und Stilvorlagen bleiben nach Ansichtswechsel erhalten", 
   await expect(preset).toContainText("Moosgrün und Kupfer");
   await expect(preset).toContainText("warmes Gegenlicht");
 
-  await page.getByRole("button", { name: "Manuskript" }).click();
+  await page.getByRole("button", { name: "Manuskript", exact: true }).click();
   await page.getByRole("button", { name: "Visuelle Profile" }).click();
 
   await expect(page.getByLabel("Story-Bibel-Eintrag")).toContainText("Figuren: Corax");
@@ -61,7 +61,7 @@ test("Visuelle Profile und Stilvorlagen bleiben nach Ansichtswechsel erhalten", 
     "Das visuelle Profil konnte nicht gespeichert werden.",
   );
   await expect(page.getByRole("status")).toBeEmpty();
-  await page.getByRole("button", { name: "Manuskript" }).click();
+  await page.getByRole("button", { name: "Manuskript", exact: true }).click();
   await page.getByRole("button", { name: "Visuelle Profile" }).click();
   await expect(page.getByLabel("Kernmerkmale")).toHaveValue(traits);
 
@@ -89,7 +89,7 @@ test("Visuelle Profile und Stilvorlagen bleiben nach Ansichtswechsel erhalten", 
   await expect(page.getByRole("status")).toHaveText("Visuelles Profil gelöscht.");
   await expect(page.getByLabel("Story-Bibel-Eintrag")).toBeFocused();
   await expect(page.getByLabel("Kernmerkmale")).toBeEmpty();
-  await page.getByRole("button", { name: "Manuskript" }).click();
+  await page.getByRole("button", { name: "Manuskript", exact: true }).click();
   await page.getByRole("button", { name: "Visuelle Profile" }).click();
   await expect(page.getByLabel("Kernmerkmale")).toBeEmpty();
   await expect(page.locator(".preset-card")).toHaveCount(0);
