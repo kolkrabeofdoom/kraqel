@@ -164,16 +164,42 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
     manuscriptText,
   );
 
-  await page.getByRole("button", { name: "+ Kapitel" }).click();
+  const addChapter = page.getByRole("button", { name: "+ Kapitel" });
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-create-document", "1"));
+  await addChapter.click();
+  await expect(addChapter).toBeDisabled();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-create-document")))
+    .toBe("ready");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-create-document");
+    window.dispatchEvent(new Event("kraqel-e2e-release-create-document"));
+  });
+  await expect(addChapter).toBeEnabled();
   const secondChapter = page.locator(".tree-chapter").filter({ hasText: "Kapitel 2" });
   await secondChapter.getByRole("button", { name: "Neue Szene in Kapitel 2" }).click();
 
   await secondChapter.getByRole("button", { name: "Umbenennen" }).last().click();
   await secondChapter.getByLabel("Neuer Titel für Szene 1").fill("Zwischenspiel");
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-rename", "1"));
   await secondChapter.getByRole("button", { name: "Speichern" }).click();
+  await expect(secondChapter.getByLabel("Neuer Titel für Szene 1")).not.toBeEditable();
+  const chapterRow = secondChapter.locator(".chapter-row");
+  await chapterRow.getByRole("button", { name: "Umbenennen" }).click();
+  const chapterTitle = chapterRow.getByLabel("Neuer Titel für Kapitel 2");
+  await chapterTitle.fill("Noch ungespeicherter Kapiteltitel");
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-rename")))
+    .toBe("ready");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-rename");
+    window.dispatchEvent(new Event("kraqel-e2e-release-rename"));
+  });
   await expect(
     secondChapter.getByRole("button", { name: "Zwischenspiel", exact: true }),
   ).toBeVisible();
+  await expect(chapterTitle).toHaveValue("Noch ungespeicherter Kapiteltitel");
+  await chapterRow.getByRole("button", { name: "Abbrechen" }).click();
 
   await secondChapter.getByRole("button", { name: "Neue Szene in Kapitel 2" }).click();
   await secondChapter.getByRole("button", { name: "Zwischenspiel nach unten" }).click();

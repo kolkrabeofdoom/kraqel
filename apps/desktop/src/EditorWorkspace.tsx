@@ -104,6 +104,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<WorkspaceView>("manuscript");
   const [docxChapter, setDocxChapter] = useState<EntityId | null>(null);
+  const [creatingChapter, setCreatingChapter] = useState(false);
   const [importing, setImporting] = useState(false);
   const [sceneNotice, setSceneNotice] = useState("");
   const sceneRequest = useRef(false);
@@ -162,6 +163,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   }, [activeId, workspace.project.id, manuscriptOpen, loadAttempt]);
 
   const addChapter = async () => {
+    if (creatingChapter) return;
+    setCreatingChapter(true);
     try {
       const node = await createDocument({
         projectId: workspace.project.id,
@@ -172,6 +175,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       setWorkspace((current) => ({ ...current, documents: [...current.documents, node] }));
     } catch {
       setError("Das Kapitel konnte nicht angelegt werden.");
+    } finally {
+      setCreatingChapter(false);
     }
   };
 
@@ -240,10 +245,14 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       });
       setWorkspace((current) => ({
         ...current,
-        documents: current.documents.map((item) => (item.id === renamed.id ? renamed : item)),
+        documents: current.documents.map((item) =>
+          item.id === renamed.id ? { ...item, title: renamed.title } : item,
+        ),
       }));
       setStored((current) =>
-        current?.node.id === renamed.id ? { ...current, node: renamed } : current,
+        current?.node.id === renamed.id
+          ? { ...current, node: { ...current.node, title: renamed.title } }
+          : current,
       );
       setError(null);
       return true;
@@ -385,7 +394,12 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
               <h2 ref={outlineHeading} tabIndex={-1}>
                 Manuskript
               </h2>
-              <button type="button" className="compact" onClick={() => void addChapter()}>
+              <button
+                type="button"
+                className="compact"
+                disabled={creatingChapter}
+                onClick={() => void addChapter()}
+              >
                 + Kapitel
               </button>
             </div>
@@ -571,33 +585,16 @@ function ChapterTree({
   readonly deleting: boolean;
   readonly onDelete: (node: DocumentNode, childIds: readonly EntityId[]) => Promise<void>;
 }) {
-  const [editingId, setEditingId] = useState<EntityId | null>(null);
-  const [draftTitle, setDraftTitle] = useState("");
-
-  const startRename = (node: DocumentNode) => {
-    setEditingId(node.id);
-    setDraftTitle(node.title);
-  };
-
-  const submitRename = async (node: DocumentNode) => {
-    if (await onRename(node, draftTitle)) setEditingId(null);
-  };
-
   return (
     <div role="treeitem" aria-expanded="true" className="tree-chapter">
       <div className="chapter-row">
         <TreeNodeLabel
           node={chapter}
-          editing={editingId === chapter.id}
-          draftTitle={draftTitle}
           deleting={deleting}
           deleteScope={chapter.children.map(({ id }) => id).join(",")}
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
-          onDraftTitle={setDraftTitle}
-          onCancelRename={() => setEditingId(null)}
-          onSubmitRename={() => void submitRename(chapter)}
-          onStartRename={() => startRename(chapter)}
+          onRename={onRename}
           onMove={(delta) => void onMove(chapter, delta)}
           onDelete={() =>
             onDelete(
@@ -644,17 +641,12 @@ function ChapterTree({
           >
             <TreeNodeLabel
               node={scene}
-              editing={editingId === scene.id}
-              draftTitle={draftTitle}
               deleting={deleting}
               canMoveUp={index > 0}
               canMoveDown={index < chapter.children.length - 1}
               selected={activeId === scene.id}
               onSelect={() => onSelect(scene.id)}
-              onDraftTitle={setDraftTitle}
-              onCancelRename={() => setEditingId(null)}
-              onSubmitRename={() => void submitRename(scene)}
-              onStartRename={() => startRename(scene)}
+              onRename={onRename}
               onMove={(delta) => void onMove(scene, delta)}
               onDelete={() => onDelete(scene, [])}
             />
@@ -667,44 +659,47 @@ function ChapterTree({
 
 function TreeNodeLabel({
   node,
-  editing,
-  draftTitle,
   deleting,
   deleteScope,
   canMoveUp,
   canMoveDown,
   selected = false,
   onSelect,
-  onDraftTitle,
-  onCancelRename,
-  onSubmitRename,
-  onStartRename,
+  onRename,
   onMove,
   onDelete,
 }: {
   readonly node: DocumentNode;
-  readonly editing: boolean;
-  readonly draftTitle: string;
   readonly deleting: boolean;
   readonly deleteScope?: string;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly selected?: boolean;
   readonly onSelect?: () => void;
-  readonly onDraftTitle: (title: string) => void;
-  readonly onCancelRename: () => void;
-  readonly onSubmitRename: () => void;
-  readonly onStartRename: () => void;
+  readonly onRename: (node: DocumentNode, title: string) => Promise<boolean>;
   readonly onMove: (delta: -1 | 1) => void;
   readonly onDelete: () => Promise<void>;
 }) {
-  if (editing) {
+  const [draftTitle, setDraftTitle] = useState<string | null>(null);
+  const [savingTitle, setSavingTitle] = useState(false);
+
+  const submitTitle = async () => {
+    if (savingTitle || !draftTitle?.trim()) return;
+    setSavingTitle(true);
+    try {
+      if (await onRename(node, draftTitle)) setDraftTitle(null);
+    } finally {
+      setSavingTitle(false);
+    }
+  };
+
+  if (draftTitle !== null) {
     return (
       <form
         className="tree-node-edit"
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmitRename();
+          void submitTitle();
         }}
       >
         <label>
@@ -713,13 +708,19 @@ function TreeNodeLabel({
             autoFocus
             maxLength={240}
             value={draftTitle}
-            onChange={(event) => onDraftTitle(event.target.value)}
+            readOnly={savingTitle}
+            onChange={(event) => setDraftTitle(event.target.value)}
           />
         </label>
-        <button type="submit" className="compact" disabled={!draftTitle.trim()}>
+        <button type="submit" className="compact" disabled={savingTitle || !draftTitle.trim()}>
           Speichern
         </button>
-        <button type="button" className="compact secondary" onClick={onCancelRename}>
+        <button
+          type="button"
+          className="compact secondary"
+          disabled={savingTitle}
+          onClick={() => setDraftTitle(null)}
+        >
           Abbrechen
         </button>
       </form>
@@ -758,7 +759,11 @@ function TreeNodeLabel({
         >
           ↓
         </button>
-        <button type="button" className="compact secondary" onClick={onStartRename}>
+        <button
+          type="button"
+          className="compact secondary"
+          onClick={() => setDraftTitle(node.title)}
+        >
           Umbenennen
         </button>
         <DeleteConfirmation

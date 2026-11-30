@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Kapitel und Szenentitel · 30. November 2026.** Während eine Kapitelanlage läuft, ist die
+Schaltfläche für ein weiteres Kapitel gesperrt. Titelentwürfe gehören zum jeweiligen Eintrag. Eine
+verzögerte Umbenennung übernimmt nur den bestätigten Titel und lässt den Entwurf eines anderen
+Eintrags offen. Der bestehende [Manuskript-Bedienlauf](../apps/desktop/e2e/m1-editor.spec.ts) prüft
+beide Abläufe mit verzögerten Antworten im lokalen Testadapter.
+
 **Manuskriptbaum und DOCX-Import · 30. November 2026.** Die Importvorbereitung zeigt das
 Zielkapitel. Ein bestätigter Szenen- oder Ansichtswechsel sowie die erfolgreiche Löschung des
 Zielkapitels verwerfen die Vorbereitung. Scheitert das Lesen der ausgewählten Szene, bleibt der
