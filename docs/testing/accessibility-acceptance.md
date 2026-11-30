@@ -17,6 +17,19 @@ Diese Matrix trennt automatisiert belegte Browserprüfungen von einer echten Hö
 assistiver Technik. Axe und der Browser-Accessibility-Tree finden viele strukturelle Fehler, hören
 aber keine Ausgabe. Ein grüner Roboter ist noch keine zuhörende Testperson.
 
+## Löschentscheidungen im Studio
+
+Die vorhandenen Edge-Bedienläufe vom 30. November 2026 verwenden synthetische Projekte und den
+lokalen E2E-Adapter. Die Bestätigung lässt sich mit Escape oder „Abbrechen“ zurücknehmen. Wer die
+Schaltflächengruppe verlässt, muss die Löschung beim nächsten Aufruf erneut einleiten.
+
+| Entferntes Ziel  | Fokus nach bestätigter Löschung  | Bedienlauf                                                           |
+| ---------------- | -------------------------------- | -------------------------------------------------------------------- |
+| Lokales Projekt  | Überschrift „Projekte“           | [Projektübersicht](../../apps/desktop/e2e/project-lifecycle.spec.ts) |
+| Bild             | Überschrift „Medienbibliothek“   | [Medienbibliothek](../../apps/desktop/e2e/media-library.spec.ts)     |
+| Visuelles Profil | Auswahl des Story-Bibel-Eintrags | [Profile](../../apps/desktop/e2e/visual-profiles.spec.ts)            |
+| Stilvorlage      | Namensfeld der Stilvorlage       | [Stilvorlagen](../../apps/desktop/e2e/visual-profiles.spec.ts)       |
+
 ## Fokus bei Rollenwahl, Import und Export
 
 Die Bedienläufe vom 27. November 2026 verwenden synthetische Projekte und den lokalen

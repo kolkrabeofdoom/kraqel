@@ -6,7 +6,8 @@ import type {
   StylePreset,
   VisualProfile,
 } from "@kraqel/domain";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import {
   deleteStylePreset,
   deleteVisualProfile,
@@ -37,7 +38,8 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const entitySelector = useRef<HTMLSelectElement>(null);
+  const presetNameInput = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     const [nextEntities, nextAssets, nextProfiles, nextPresets] = await Promise.all([
@@ -70,7 +72,6 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
     setTraits(formatMap(selectedProfile?.traits ?? {}));
     setExclusions((selectedProfile?.exclusions ?? []).join("\n"));
     setCanonicalAssetId(selectedProfile?.canonicalAssetId ?? null);
-    setPendingDelete(null);
   }, [selectedProfile, selectedEntityId]);
 
   const submitProfile = async (event: FormEvent) => {
@@ -99,20 +100,17 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
   };
 
   const removeProfile = async () => {
-    if (!selectedEntityId) return;
-    const key = `profile:${selectedEntityId}`;
-    if (pendingDelete !== key) {
-      setPendingDelete(key);
-      return;
-    }
+    if (busy || !selectedEntityId) return;
+    const trigger = document.activeElement;
     setBusy(true);
     setError(null);
     setStatus("");
     try {
       await deleteVisualProfile(projectId, selectedEntityId);
       await refresh();
-      setPendingDelete(null);
       setStatus("Visuelles Profil gelöscht.");
+      if (document.activeElement === trigger || document.activeElement === document.body)
+        entitySelector.current?.focus();
     } catch {
       setError("Das visuelle Profil konnte nicht gelöscht werden.");
     } finally {
@@ -150,15 +148,11 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
     setPresetName(preset.name);
     setVisualRules(formatMap(preset.visualRules));
     setApplicableKinds(preset.applicableKinds);
-    setPendingDelete(null);
   };
 
   const removePreset = async (preset: StylePreset) => {
-    const key = `preset:${preset.id}`;
-    if (pendingDelete !== key) {
-      setPendingDelete(key);
-      return;
-    }
+    if (busy) return;
+    const trigger = document.activeElement;
     setBusy(true);
     setError(null);
     setStatus("");
@@ -166,8 +160,9 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
       await deleteStylePreset(projectId, preset.id);
       if (presetId === preset.id) resetPreset();
       await refresh();
-      setPendingDelete(null);
       setStatus(`Stilvorlage „${preset.name}“ gelöscht.`);
+      if (document.activeElement === trigger || document.activeElement === document.body)
+        presetNameInput.current?.focus();
     } catch {
       setError("Die Stilvorlage konnte nicht gelöscht werden.");
     } finally {
@@ -208,6 +203,7 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
               <label>
                 Story-Bibel-Eintrag
                 <select
+                  ref={entitySelector}
                   value={selectedEntityId ?? ""}
                   onChange={(event) => setSelectedEntityId(event.target.value as EntityId)}
                 >
@@ -262,16 +258,13 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
                   Profil speichern
                 </button>
                 {selectedProfile ? (
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={busy}
-                    onClick={() => void removeProfile()}
-                  >
-                    {pendingDelete === `profile:${selectedEntityId}`
-                      ? "Löschen bestätigen"
-                      : "Profil löschen"}
-                  </button>
+                  <DeleteConfirmation
+                    key={selectedProfile.entityId}
+                    label="Profil löschen"
+                    confirmLabel="Löschen bestätigen"
+                    busy={busy}
+                    onConfirm={removeProfile}
+                  />
                 ) : null}
               </div>
             </>
@@ -284,6 +277,7 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
             <label>
               Name
               <input
+                ref={presetNameInput}
                 value={presetName}
                 onChange={(event) => setPresetName(event.target.value)}
                 maxLength={120}
@@ -356,14 +350,12 @@ export function VisualProfiles({ projectId }: { readonly projectId: ProjectId })
                   <button type="button" className="secondary" onClick={() => editPreset(preset)}>
                     Bearbeiten
                   </button>
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={busy}
-                    onClick={() => void removePreset(preset)}
-                  >
-                    {pendingDelete === `preset:${preset.id}` ? "Löschen bestätigen" : "Löschen"}
-                  </button>
+                  <DeleteConfirmation
+                    label="Löschen"
+                    confirmLabel="Löschen bestätigen"
+                    busy={busy}
+                    onConfirm={() => removePreset(preset)}
+                  />
                 </div>
               </article>
             ))}

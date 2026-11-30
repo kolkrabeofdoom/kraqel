@@ -159,22 +159,24 @@ test("lokales Projekt wird erst mit dem zweiten bewussten Klick gelöscht", asyn
   });
   await expect(openProject).toBeVisible();
 
-  await page
-    .getByRole("button", { name: "Die Kommune der verlorenen Regenschirme löschen" })
-    .click();
+  const remove = page.getByRole("button", {
+    name: "Die Kommune der verlorenen Regenschirme löschen",
+  });
+  await remove.press("Enter");
+  const cancel = page.getByRole("button", { name: "Abbrechen", exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.press("Escape");
+  await expect(remove).toBeFocused();
   await expect(openProject).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Die Kommune der verlorenen Regenschirme wirklich löschen",
-    }),
-  ).toBeVisible();
 
-  await page
-    .getByRole("button", {
-      name: "Die Kommune der verlorenen Regenschirme wirklich löschen",
-    })
-    .click();
-
+  await remove.press("Enter");
+  await cancel.press("Shift+Tab");
+  const confirm = page.getByRole("button", {
+    name: "Die Kommune der verlorenen Regenschirme wirklich löschen",
+  });
+  await expect(confirm).toBeFocused();
+  await confirm.press("Enter");
+  await expect(page.getByRole("heading", { name: "Projekte", exact: true })).toBeFocused();
   await expect(openProject).toHaveCount(0);
   await expect(page.getByText("Noch kein Projekt. Die leere Liste urteilt nicht.")).toBeVisible();
 });

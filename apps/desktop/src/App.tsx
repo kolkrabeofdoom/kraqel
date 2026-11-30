@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { DeleteConfirmation } from "./DeleteConfirmation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   createExampleProject,
   createProject,
@@ -22,7 +23,7 @@ export function App() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pendingDeleteId, setPendingDeleteId] = useState<ProjectOverview["id"] | null>(null);
+  const projectsHeading = useRef<HTMLHeadingElement>(null);
 
   const [handoffNotice, setHandoffNotice] = useState("");
   const receive = async (event: FormEvent<HTMLFormElement>) => {
@@ -103,7 +104,6 @@ export function App() {
   };
 
   const open = async (project: ProjectOverview) => {
-    setPendingDeleteId(null);
     setBusy(true);
     setError(null);
     try {
@@ -116,16 +116,13 @@ export function App() {
   };
 
   const removeProject = async (project: ProjectOverview) => {
-    if (pendingDeleteId !== project.id) {
-      setPendingDeleteId(project.id);
-      setError(null);
-      return;
-    }
+    const trigger = document.activeElement;
     setBusy(true);
     setError(null);
     try {
       await deleteProject(project.id);
-      setPendingDeleteId(null);
+      setProjects((current) => current.filter(({ id }) => id !== project.id));
+      if (document.activeElement === trigger) projectsHeading.current?.focus();
       await refreshProjects();
     } catch {
       setError("Das Projekt konnte nicht gelöscht werden.");
@@ -327,7 +324,9 @@ export function App() {
 
         <section className="project-card" aria-labelledby="projects-heading">
           <span className="eyebrow">Auf diesem Gerät</span>
-          <h2 id="projects-heading">Projekte</h2>
+          <h2 id="projects-heading" tabIndex={-1} ref={projectsHeading}>
+            Projekte
+          </h2>
           {projects.length === 0 ? (
             <p className="muted">Noch kein Projekt. Die leere Liste urteilt nicht.</p>
           ) : (
@@ -344,19 +343,14 @@ export function App() {
                       <strong>{project.name}</strong>
                       <span>Öffnen</span>
                     </button>
-                    <button
-                      type="button"
-                      className={`project-delete secondary ${pendingDeleteId === project.id ? "danger" : ""}`}
-                      disabled={busy}
-                      aria-label={
-                        pendingDeleteId === project.id
-                          ? `${project.name} wirklich löschen`
-                          : `${project.name} löschen`
-                      }
-                      onClick={() => void removeProject(project)}
-                    >
-                      {pendingDeleteId === project.id ? "Wirklich löschen?" : "Löschen"}
-                    </button>
+                    <DeleteConfirmation
+                      label="Löschen"
+                      confirmLabel="Wirklich löschen?"
+                      ariaLabel={`${project.name} löschen`}
+                      confirmAriaLabel={`${project.name} wirklich löschen`}
+                      busy={busy}
+                      onConfirm={() => removeProject(project)}
+                    />
                   </div>
                 </li>
               ))}

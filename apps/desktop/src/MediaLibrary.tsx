@@ -1,5 +1,5 @@
 import type { AssetTargetKind, DocumentNode, EntityId, ProjectId } from "@kraqel/domain";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   changeMediaAssetLink,
   deleteMediaAsset,
@@ -12,6 +12,8 @@ import {
   updateMediaAsset,
   type MediaAssetView,
 } from "./commands";
+
+import { DeleteConfirmation } from "./DeleteConfirmation";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
@@ -32,6 +34,7 @@ export function MediaLibrary({
   readonly activeDocumentId: EntityId | null;
   readonly onSelectDocument: (id: EntityId) => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const [assets, setAssets] = useState<readonly MediaAssetView[]>([]);
   const [targets, setTargets] = useState<readonly LinkTarget[]>([]);
   const [file, setFile] = useState<File | null>(null);
@@ -121,7 +124,9 @@ export function MediaLibrary({
       <span className="eyebrow">Lokale, hash-geprüfte Projektmedien</span>
       <div className="panel-heading">
         <div>
-          <h2 id="media-heading">Medienbibliothek</h2>
+          <h2 id="media-heading" ref={heading} tabIndex={-1}>
+            Medienbibliothek
+          </h2>
           <p>
             Bilder bleiben im Projektordner. KRAQEL prüft Inhalt und Abmessungen, erzeugt lokale
             Vorschaubilder und übernimmt keine Datei ungefragt in Text oder Cloud.
@@ -192,6 +197,11 @@ export function MediaLibrary({
               targets={targets}
               activeTarget={activeTarget}
               onChanged={refresh}
+              onDeleted={(returnFocus) => {
+                setAssets((current) => current.filter(({ asset }) => asset.id !== view.asset.id));
+                setStatus(`Bild „${view.asset.title}“ gelöscht.`);
+                if (returnFocus) heading.current?.focus();
+              }}
               onSelectDocument={onSelectDocument}
               onError={setError}
               onStatus={setStatus}
@@ -209,6 +219,7 @@ function MediaCard({
   targets,
   activeTarget,
   onChanged,
+  onDeleted,
   onSelectDocument,
   onError,
   onStatus,
@@ -218,6 +229,7 @@ function MediaCard({
   readonly targets: readonly LinkTarget[];
   readonly activeTarget: LinkTarget | null;
   readonly onChanged: () => Promise<void>;
+  readonly onDeleted: (returnFocus: boolean) => void;
   readonly onSelectDocument: (id: EntityId) => void;
   readonly onError: (message: string | null) => void;
   readonly onStatus: (message: string) => void;
@@ -226,13 +238,14 @@ function MediaCard({
   const [tags, setTags] = useState(view.asset.tags.join(", "));
   const [targetValue, setTargetValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [deleteArmed, setDeleteArmed] = useState(false);
+  const card = useRef<HTMLElement>(null);
   const targetMap = useMemo(
     () => new Map(targets.map((target) => [`${target.kind}:${target.id}`, target])),
     [targets],
   );
 
   const run = async (operation: () => Promise<unknown>, message: string, success: string) => {
+    if (busy) return;
     setBusy(true);
     onError(null);
     onStatus("");
@@ -256,7 +269,7 @@ function MediaCard({
     );
 
   return (
-    <article className="media-card" aria-label={`Bild: ${view.asset.title}`}>
+    <article ref={card} className="media-card" aria-label={`Bild: ${view.asset.title}`}>
       {view.thumbnailDataUrl ? (
         <img src={view.thumbnailDataUrl} alt={view.asset.title} />
       ) : (
@@ -420,24 +433,24 @@ function MediaCard({
           })}
         </div>
 
-        <button
-          type="button"
-          className="secondary danger"
-          disabled={busy}
-          onClick={() => {
-            if (!deleteArmed) {
-              setDeleteArmed(true);
-              return;
+        <DeleteConfirmation
+          label="Bild löschen"
+          confirmLabel="Löschen endgültig bestätigen"
+          busy={busy}
+          onConfirm={async () => {
+            setBusy(true);
+            onError(null);
+            onStatus("");
+            try {
+              await deleteMediaAsset(projectId, view.asset.id);
+              onDeleted(card.current?.contains(document.activeElement) ?? false);
+            } catch {
+              onError("Das Bild konnte nicht gelöscht werden.");
+            } finally {
+              setBusy(false);
             }
-            void run(
-              () => deleteMediaAsset(projectId, view.asset.id),
-              "Das Bild konnte nicht gelöscht werden.",
-              `Bild „${title}“ gelöscht.`,
-            );
           }}
-        >
-          {deleteArmed ? "Löschen endgültig bestätigen" : "Bild löschen"}
-        </button>
+        />
       </div>
     </article>
   );

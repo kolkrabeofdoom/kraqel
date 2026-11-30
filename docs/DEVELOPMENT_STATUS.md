@@ -1,5 +1,10 @@
 # Entwicklungsstatus
 
+**Löschen im Studio · 30. November 2026.** Bei Projekten, Bildern, visuellen Profilen und
+Stilvorlagen erhält zunächst „Abbrechen“ den Fokus. Escape oder Abbrechen führt zum Auslöser zurück.
+Nach bestätigter Löschung ist die nächste passende Stelle per Tastatur erreichbar.
+[Bediennachweise](testing/accessibility-acceptance.md#löschentscheidungen-im-studio)
+
 **Studio-Export · 30. November 2026.** Für eine Drehbuch-PDF können alle Szenen eines Kapitels
 gemeinsam ausgewählt und einzeln wieder abgewählt werden. Das Kapitelkästchen zeigt eine Teilauswahl
 an. Im bebilderten Export bleibt der Tastaturfokus beim Verschieben am Listenrand beim selben Bild.

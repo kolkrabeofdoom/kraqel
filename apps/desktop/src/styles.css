@@ -206,7 +206,19 @@ h2 {
   font-size: 0.8rem;
 }
 
-.project-list .project-delete {
+.delete-confirmation {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.project-list .delete-confirmation {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.project-list .delete-confirmation button {
   align-self: end;
   width: auto;
   min-width: 6.25rem;

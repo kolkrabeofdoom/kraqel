@@ -798,6 +798,18 @@ function execute(
       writeState(state);
       return view;
     }
+    case "delete_media_asset": {
+      const current = findProject(state, payload.projectId);
+      const view = findMediaAsset(current, payload.assetId);
+      current.mediaAssets = current.mediaAssets.filter((item) => item !== view);
+      current.visualProfiles = current.visualProfiles.map((profile) =>
+        profile.canonicalAssetId === view.asset.id
+          ? { ...profile, canonicalAssetId: null }
+          : profile,
+      );
+      writeState(state);
+      return null;
+    }
     case "link_media_asset":
     case "unlink_media_asset": {
       const current = findProject(state, payload.projectId);
