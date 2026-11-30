@@ -123,6 +123,7 @@ export function HandoffItemPanel({
   async function load() {
     if (!source) return;
     setBusy(true);
+    setTicket("");
     setPrepared(null);
     setMissing(null);
     setNotice("");
@@ -214,6 +215,8 @@ export function HandoffItemPanel({
       await switchHandoffItem(projectId, ticket, undo);
       if (!undo && returnTo) {
         setParentReceipt(ticket);
+        setTicket("");
+        setRows(null);
         await resumeChild();
         return;
       }
@@ -358,7 +361,14 @@ export function HandoffItemPanel({
           maxLength={64}
           autoComplete="off"
           spellCheck={false}
-          onChange={(e) => setTicket(e.target.value.trim())}
+          onChange={(e) => {
+            const receipt = e.target.value.trim();
+            setTicket(receipt);
+            setPreference({ kind, selected: "" });
+            setPrepared(null);
+            setMissing(null);
+            setNotice(receipt ? "Für den Wechsel gilt der manuell eingegebene Beleg." : "");
+          }}
         />
       </label>
       <button

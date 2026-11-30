@@ -1,5 +1,5 @@
 import type { DocumentNode, ProjectId } from "@kraqel/domain";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   commitProjectSnapshot,
   createProjectSnapshot,
@@ -31,19 +31,31 @@ export function VersionControl({ projectId, documents, onActivated }: VersionCon
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [readFailed, setReadFailed] = useState(false);
+  const readGeneration = useRef(0);
   const refresh = useCallback(async () => {
-    const nextStatus = await getVersionControlStatus(projectId);
-    setStatus(nextStatus);
-    setDiff(nextStatus.initialized ? await getVersionControlDiff(projectId) : "");
+    const generation = ++readGeneration.current;
+    try {
+      const nextStatus = await getVersionControlStatus(projectId);
+      if (generation !== readGeneration.current) return;
+      const nextDiff = nextStatus.initialized ? await getVersionControlDiff(projectId) : "";
+      if (generation !== readGeneration.current) return;
+      setReadFailed(false);
+      setStatus(nextStatus);
+      setDiff(nextDiff);
+    } catch {
+      if (generation !== readGeneration.current) return;
+      setReadFailed(true);
+      setStatus(null);
+      setDiff("");
+      setError("Der lokale Versionsstand konnte nicht geladen werden.");
+    }
   }, [projectId]);
 
   useEffect(() => {
-    let active = true;
-    void refresh().catch(() => {
-      if (active) setError("Der lokale Versionsstand konnte nicht geladen werden.");
-    });
+    void refresh();
     return () => {
-      active = false;
+      readGeneration.current++;
     };
   }, [refresh]);
 
@@ -118,12 +130,13 @@ export function VersionControl({ projectId, documents, onActivated }: VersionCon
 
   const commit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy || !message.trim() || !status?.initialized || status.clean) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const result = await commitProjectSnapshot(projectId, message);
-      setMessage("");
+      setMessage((current) => (current === message ? "" : current));
       await refresh();
       setNotice(`Snapshot wurde als ${result.commitId.slice(0, 12)} versioniert.`);
     } catch {
@@ -194,11 +207,15 @@ export function VersionControl({ projectId, documents, onActivated }: VersionCon
 
       <div className="version-status" aria-live="polite">
         <strong>
-          {!status?.initialized
-            ? "Noch nicht initialisiert"
-            : status.clean
-              ? "Snapshot ist unverändert"
-              : `${status.changedFiles.length} Änderung(en) bereit`}
+          {!status
+            ? readFailed
+              ? "Versionsstand nicht verfügbar"
+              : "Versionsstand wird geladen …"
+            : !status.initialized
+              ? "Noch nicht initialisiert"
+              : status.clean
+                ? "Snapshot ist unverändert"
+                : `${status.changedFiles.length} Änderung(en) bereit`}
         </strong>
         {status?.head ? <span>Letzter Commit: {status.head.slice(0, 12)}</span> : null}
         {summary ? (
@@ -208,8 +225,35 @@ export function VersionControl({ projectId, documents, onActivated }: VersionCon
         ) : null}
       </div>
 
-      {notice ? <p className="success-banner">{notice}</p> : null}
-      {error ? <p className="error-banner">{error}</p> : null}
+      {notice ? (
+        <p className="success-banner" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {readFailed && (
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await refresh();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Versionsstand erneut laden
+        </button>
+      )}
 
       <div className="version-grid">
         <section className="version-panel" aria-labelledby="changes-title">
@@ -223,7 +267,7 @@ export function VersionControl({ projectId, documents, onActivated }: VersionCon
               ))}
             </ul>
           ) : (
-            <p>Keine freigegebenen Änderungen.</p>
+            <p>{status ? "Keine freigegebenen Änderungen." : "Dateiliste ausstehend."}</p>
           )}
         </section>
 
@@ -238,7 +282,10 @@ export function VersionControl({ projectId, documents, onActivated }: VersionCon
             onChange={(event) => setMessage(event.currentTarget.value)}
             placeholder="Was hat sich fachlich geändert?"
           />
-          <button type="submit" disabled={busy || !status?.initialized || status.clean}>
+          <button
+            type="submit"
+            disabled={busy || !message.trim() || !status?.initialized || status.clean}
+          >
             Commit erstellen
           </button>
         </form>
@@ -247,7 +294,9 @@ export function VersionControl({ projectId, documents, onActivated }: VersionCon
       <section className="diff-panel" aria-labelledby="diff-title">
         <h3 id="diff-title">Geänderte Zeilen je Datei</h3>
         {diff && <p>Hinzugefügt · entfernt · Dateipfad</p>}
-        <pre tabIndex={0}>{diff || "Keine geänderten Zeilen."}</pre>
+        <pre tabIndex={0}>
+          {status ? diff || "Keine geänderten Zeilen." : "Zeilenübersicht ausstehend."}
+        </pre>
       </section>
     </section>
   );

@@ -164,6 +164,7 @@ export function SceneBasisPanel({
   }
 
   async function save() {
+    if (busy) return;
     setBusy(true);
     setNotice("");
     resetReview();
@@ -180,6 +181,7 @@ export function SceneBasisPanel({
   }
 
   async function compare() {
+    if (busy) return;
     setBusy(true);
     setNotice("");
     resetReview();
@@ -254,7 +256,7 @@ export function SceneBasisPanel({
           (result && `${result.unchanged} unverändert · ${result.changes.length} mit Änderungen`)}
       </p>
       {result && result.changes.length > 0 && (
-        <ul>
+        <ul onChange={() => setNotice("")}>
           {result.changes.map((change) => (
             <li key={change.sceneId}>
               <strong>{titles.get(change.sceneId) || change.sceneId}</strong> ·{" "}
@@ -320,6 +322,7 @@ export function SceneBasisPanel({
       )}
       {result && (selected.length > 0 || conflict) && (
         <form
+          onChange={() => setNotice("")}
           onSubmit={(e) => {
             e.preventDefault();
             void (conflict ? reviewConflict() : prepareSelection());
@@ -383,12 +386,18 @@ export function SceneBasisPanel({
             <input
               value={ticket}
               maxLength={64}
-              onChange={(e) => setTicket(e.target.value.trim().toLowerCase())}
+              onChange={(e) => {
+                const nextTicket = e.target.value.trim().toLowerCase();
+                if (nextTicket === ticket) return;
+                resetReview(true);
+                setNotice("");
+                setTicket(nextTicket);
+              }}
             />
           </label>
           <p>
-            Beide Aktionen betreffen die ausgewählten Szenen im geöffneten Projekt. Nach einem
-            Neustart denselben vor der Aktivierung gesicherten Beleg verwenden.
+            Beide Aktionen betreffen die im lokalen Beleg festgelegten Szenen im geöffneten Projekt.
+            Nach einem Neustart denselben vor der Aktivierung gesicherten Beleg verwenden.
           </p>
           <button
             type="button"

@@ -24,10 +24,22 @@ test("Versionen prüfen Snapshot, Diff und explizite lokale Commits", async ({ p
   ).toBeVisible();
 
   await page.getByLabel("Commitnachricht").fill("Portablen Grundstand sichern");
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-commit", "1"));
   await page.getByRole("button", { name: "Commit erstellen" }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-commit")))
+    .toBe("ready");
+  await page.getByLabel("Commitnachricht").fill("Nachtrag für den nächsten Snapshot");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-commit");
+    window.dispatchEvent(new Event("kraqel-e2e-release-commit"));
+  });
   await expect(page.getByText(/Snapshot wurde als [0-9a-f]{12} versioniert/)).toBeVisible();
   await expect(page.getByText("Snapshot ist unverändert", { exact: true })).toBeVisible();
 
+  await expect(page.getByLabel("Commitnachricht")).toHaveValue(
+    "Nachtrag für den nächsten Snapshot",
+  );
   await page.getByRole("button", { name: "Manuskript" }).click();
   const changedText = "Corax katalogisiert eine Teekanne und entdeckt solidarische Fußnoten.";
   await editor.fill(changedText);
@@ -47,7 +59,14 @@ test("Versionen prüfen Snapshot, Diff und explizite lokale Commits", async ({ p
   await expect(diff).not.toContainText(changedText);
 
   await page.getByLabel("Commitnachricht").fill("Solidarische Fußnoten ergänzen");
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-fail-next-diff", "1"));
   await page.getByRole("button", { name: "Commit erstellen" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Snapshot wurde als" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Der lokale Versionsstand konnte nicht geladen werden.",
+  );
+  await expect(diff).toHaveText("Zeilenübersicht ausstehend.");
+  await page.getByRole("button", { name: "Versionsstand erneut laden" }).click();
   await expect(page.getByText("Snapshot ist unverändert", { exact: true })).toBeVisible();
   await expect(page.getByText("Keine freigegebenen Änderungen.", { exact: true })).toBeVisible();
   await expect(diff).toHaveText("Keine geänderten Zeilen.");

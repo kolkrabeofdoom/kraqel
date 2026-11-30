@@ -28,6 +28,7 @@ export function App() {
   const [handoffNotice, setHandoffNotice] = useState("");
   const receive = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     setBusy(true);
@@ -275,6 +276,7 @@ export function App() {
           <form onSubmit={(event) => void receive(event)}>
             <label htmlFor="receive-folder">Ordnername aus der Vorbereitung</label>
             <input
+              readOnly={busy}
               id="receive-folder"
               name="folder"
               placeholder="uebernahme-…"
@@ -284,6 +286,7 @@ export function App() {
             />
             <label htmlFor="receive-digest">Separat bestätigter SHA-256 des Inventars</label>
             <input
+              readOnly={busy}
               id="receive-digest"
               name="digest"
               required

@@ -77,9 +77,19 @@ test("Arbeitskopie wird im geöffneten Projekt ausdrücklich vorbereitet", async
   await itemSelect.selectOption("99999999-9999-4999-8999-999999999999");
   await reviewItem.click();
   await page.getByRole("button", { name: "Rücknahme für diesen Eintrag sichern" }).click();
-  await expect(page.getByLabel("Lokaler Beleg für Aktivierung oder Rücknahme")).toHaveValue(
-    "2".repeat(64),
-  );
+  const receipt = page.getByLabel("Lokaler Beleg für Aktivierung oder Rücknahme");
+  const activate = page.getByRole("button", { name: "Eintrag aktivieren" });
+  await expect(receipt).toHaveValue("2".repeat(64));
+  await page.getByRole("button", { name: "Medienkennungen laden" }).click();
+  await expect(receipt).toHaveValue("");
+  await expect(activate).toBeDisabled();
+  await reviewItem.click();
+  const secure = page.getByRole("button", { name: "Rücknahme für diesen Eintrag sichern" });
+  await expect(secure).toBeVisible();
+  await receipt.fill("2".repeat(64));
+  await expect(secure).toHaveCount(0);
+  await expect(itemSelect).toHaveValue("");
+  await expect(activate).toBeEnabled();
 
   await kind.selectOption("event");
   await loadItems.click();
@@ -110,6 +120,19 @@ test("Arbeitskopie wird im geöffneten Projekt ausdrücklich vorbereitet", async
   const choice = page.getByRole("checkbox", { name: /Titel und Inhalt/ });
   await expect(choice).toHaveCount(1);
   await expect(choice).not.toBeChecked();
+  await choice.check();
+  await page
+    .getByText("Aktivieren oder vorherige Szenen wiederherstellen", { exact: true })
+    .click();
+  const recoveryTicket = page.getByLabel("SHA-256 aus der lokalen Sicherung");
+  await recoveryTicket.fill("2".repeat(64));
+  await expect(choice).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Auswahl jetzt im Projekt aktivieren" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Szenen lesend vergleichen" }).click();
+  await expect(recoveryTicket).toHaveValue("");
+  await expect(page.getByRole("button", { name: /Auswahl bestätigen/ })).toHaveCount(0);
   await choice.check();
   await page
     .getByLabel("Quellordner unter backups")

@@ -107,6 +107,7 @@ const responseGates: Readonly<Record<string, readonly [string, string] | undefin
   list_media_assets: ["kraqel-e2e-hold-media-list", "kraqel-e2e-release-media-list"],
   create_timeline_event: ["kraqel-e2e-hold-timeline-event", "kraqel-e2e-release-timeline-event"],
   update_plot_card: ["kraqel-e2e-hold-plot-update", "kraqel-e2e-release-plot-update"],
+  commit_project_snapshot: ["kraqel-e2e-hold-commit", "kraqel-e2e-release-commit"],
   import_text_document: ["kraqel-e2e-hold-text-import", "kraqel-e2e-release-import"],
   create_image_prompt_draft: ["kraqel-e2e-hold-prompt-save", "kraqel-e2e-release-prompt-save"],
   update_story_entity: ["kraqel-e2e-hold-story-update", "kraqel-e2e-release-story-update"],
@@ -124,6 +125,13 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     throw new Error("Controlled E2E save failure");
   }
 
+  if (
+    command === "get_version_control_diff" &&
+    sessionStorage.getItem("kraqel-e2e-fail-next-diff")
+  ) {
+    sessionStorage.removeItem("kraqel-e2e-fail-next-diff");
+    throw new Error("Controlled E2E diff read failure");
+  }
   const data = execute(command, request);
   const gate = responseGates[command];
   if (gate && sessionStorage.getItem(gate[0])) {

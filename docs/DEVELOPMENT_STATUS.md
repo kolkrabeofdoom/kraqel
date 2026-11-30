@@ -1,5 +1,16 @@
 # Entwicklungsstatus
 
+**Versionsdialog und Arbeitskopien · 30. November 2026.** Im Szenenvergleich und bei einzelnen
+Projekteinträgen verwirft die Eingabe einer anderen Belegkennung die vorherige Vorschau und
+vorbereitete Auswahl in der Oberfläche. Eine neu angeforderte Eintragsliste räumt den vorherigen
+Aktivierungsbeleg aus dem Eingabefeld. Beim Empfang einer Arbeitskopie bleiben Ordner und Prüfsumme
+für die Dauer des Auftrags schreibgeschützt. Eine während eines laufenden Commits geänderte
+Nachricht bleibt für den nächsten Commit erhalten. Scheitert das anschließende Lesen von Status oder
+Diff, zeigt der Dialog den bestätigten Commit und bietet eine reine Lese-Wiederholung. Die
+Bedienläufe für Auswahlwechsel, Aktivierung, Rücknahme und Git-Status verwenden synthetische Daten
+und den lokalen E2E-Adapter. [Projektübergabe](../apps/desktop/e2e/project-lifecycle.spec.ts) ·
+[Versionen](../apps/desktop/e2e/version-control.spec.ts)
+
 **Plotboard, Zeitebenen und Medienbibliothek · 30. November 2026.** Kartenänderungen verwenden
 jeweils den zuletzt zurückgelesenen Stand. Währenddessen kann der Name für einen neuen
 Handlungsstrang eingegeben werden. Bei den Zeitebenen ist der Ereignisentwurf an die gewählte Ebene
