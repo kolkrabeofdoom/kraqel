@@ -104,6 +104,7 @@ export class Channel<T> {
 }
 
 const responseGates: Readonly<Record<string, readonly [string, string] | undefined>> = {
+  list_projects: ["kraqel-e2e-hold-project-list", "kraqel-e2e-release-project-list"],
   list_media_assets: ["kraqel-e2e-hold-media-list", "kraqel-e2e-release-media-list"],
   create_timeline_event: ["kraqel-e2e-hold-timeline-event", "kraqel-e2e-release-timeline-event"],
   update_plot_card: ["kraqel-e2e-hold-plot-update", "kraqel-e2e-release-plot-update"],
@@ -158,6 +159,7 @@ function execute(
     case "cancel_existing_folder":
       return null;
     case "preview_existing_folder":
+      if (localStorage.getItem("kraqel-e2e-folder-outcome") === "cancelPreview") return null;
       return {
         token: "095c7239-7021-4da1-a3f6-c2bc987f23be",
         documents: 2,
@@ -170,10 +172,16 @@ function execute(
         JSON.stringify(payload.groups) !== '["exports"]'
       )
         throw new Error("Unerwartete Archivauswahl");
-      return "received";
+      return localStorage.getItem("kraqel-e2e-folder-outcome") === "archiveFailed"
+        ? "archiveFailed"
+        : "received";
     case "startup_project":
       return null;
     case "list_projects":
+      if (sessionStorage.getItem("kraqel-e2e-fail-list")) {
+        sessionStorage.removeItem("kraqel-e2e-fail-list");
+        throw new Error("Synthetic list read failure");
+      }
       return state.projects.map(({ project }) => ({ id: project.id, name: project.name }));
     case "delete_project": {
       if (payload.confirmed !== true) throw new Error("Missing E2E project deletion confirmation");

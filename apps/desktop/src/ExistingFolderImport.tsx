@@ -42,7 +42,9 @@ export function ExistingFolderImport({
     setNotice("");
     setError("");
     try {
-      setPreview(await previewExistingFolder());
+      const nextPreview = await previewExistingFolder();
+      setPreview(nextPreview);
+      if (!nextPreview) setNotice("Ordnerauswahl abgebrochen.");
     } catch {
       setError(
         "Der lokale Projektbestand konnte nicht sicher gelesen werden. Schließe das Quellprojekt und wähle seinen Projektordner erneut.",
@@ -61,24 +63,24 @@ export function ExistingFolderImport({
       if (result === "cancel") setNotice("Übernahme abgebrochen.");
       else if (result === "archiveTargetRejected")
         setError(
-          "Archivziel gesperrt. Wähle eine neue .age-Datei auf einem lokalen Laufwerk außerhalb des Quellordners und des Projektkatalogs.",
+          "Archivziel gesperrt. Öffne die Vorschau erneut und wähle eine neue .age-Datei auf einem lokalen Laufwerk außerhalb des Quellordners und des Projektkatalogs.",
         );
       else if (result === "passphraseFailed")
         setError(
           "Die Passphrase konnte nicht bestätigt werden. Öffne die Vorschau erneut und gib die Archiv-Passphrase zweimal im Windows-Dialog ein.",
         );
       else {
-        await refresh();
         if (result === "archiveFailed")
           setError(
-            "Die Arbeitskopie ist in der Projektliste. Das Zusatzarchiv konnte am gewählten Ziel nicht veröffentlicht werden. Die Originaldateien liegen weiter im Quellordner.",
+            "Die Arbeitskopie wurde angelegt. Das Zusatzarchiv konnte am gewählten Ziel nicht veröffentlicht werden. Die Originaldateien liegen weiter im Quellordner.",
           );
         else
           setNotice(
             selected.length
               ? "Arbeitskopie angelegt und Zusatzarchiv gespeichert."
-              : "Die Arbeitskopie ist in der Projektliste verfügbar.",
+              : "Die Arbeitskopie wurde angelegt.",
           );
+        await refresh();
       }
     } catch (cause) {
       setError(
@@ -136,7 +138,10 @@ export function ExistingFolderImport({
             type="button"
             className="secondary"
             disabled={busy}
-            onClick={() => setPreview(null)}
+            onClick={() => {
+              setPreview(null);
+              setNotice("Vorschau geschlossen.");
+            }}
           >
             Vorschau schließen
           </button>

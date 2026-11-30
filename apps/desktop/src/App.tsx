@@ -1,5 +1,5 @@
 import { DeleteConfirmation } from "./DeleteConfirmation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   createExampleProject,
   createProject,
@@ -40,7 +40,7 @@ export function App() {
         String(data.get("digest")).trim().toLowerCase(),
       );
       form.reset();
-      setHandoffNotice("Die Arbeitskopie ist jetzt in der Projektliste verfügbar.");
+      setHandoffNotice("Die Arbeitskopie wurde empfangen.");
       await refreshProjects();
     } catch (cause) {
       setError(
@@ -53,50 +53,53 @@ export function App() {
     }
   };
 
-  const refreshProjects = async () => {
+  const listRequest = useRef(0);
+  const [listState, setListState] = useState<"loading" | "ready" | "failed">("loading");
+  const refreshProjects = useCallback(async () => {
+    const request = ++listRequest.current;
+    setListState("loading");
     try {
-      setProjects(await listProjects());
+      const items = await listProjects();
+      if (request === listRequest.current) {
+        setProjects(items);
+        setListState("ready");
+      }
     } catch {
-      setError("Die lokalen Projekte konnten nicht gelesen werden.");
+      if (request === listRequest.current) setListState("failed");
     }
-  };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    async function initialize() {
+    async function openStartupProject() {
       try {
-        const [items, selected] = await Promise.all([listProjects(), startupProject()]);
-        if (!active) return;
-        setProjects(items);
-        if (selected) {
-          try {
-            const current = await openWorkspace(selected);
-            if (active) setWorkspace(current);
-          } catch {
-            if (active) setError("Das ausgewählte Projekt konnte nicht geöffnet werden.");
-          }
+        const selected = await startupProject();
+        if (active && selected) {
+          const current = await openWorkspace(selected);
+          if (active) setWorkspace(current);
         }
       } catch {
-        if (active) setError("Die lokalen Projekte konnten nicht gelesen werden.");
-      } finally {
-        if (active) setBusy(false);
+        if (active) setError("Das ausgewählte Projekt konnte nicht geöffnet werden.");
       }
     }
-    void initialize();
+    void Promise.all([refreshProjects(), openStartupProject()]).then(() => {
+      if (active) setBusy(false);
+    });
     return () => {
       active = false;
+      listRequest.current++;
     };
-  }, []);
+  }, [refreshProjects]);
 
   const submitProject = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (busy || !name.trim()) return;
     setBusy(true);
     setError(null);
     try {
       const created = await createProject(name);
       setWorkspace(created);
-      setName("");
+      setName((current) => (current === name ? "" : current));
     } catch {
       setError("Das Projekt konnte nicht angelegt werden.");
     } finally {
@@ -330,7 +333,15 @@ export function App() {
           <h2 id="projects-heading" tabIndex={-1} ref={projectsHeading}>
             Projekte
           </h2>
-          {projects.length === 0 ? (
+          {listState === "failed" && (
+            <>
+              <p role="alert">Die Projektliste konnte nicht aktualisiert werden.</p>
+              <button type="button" disabled={busy} onClick={() => void refreshProjects()}>
+                Projektliste erneut laden
+              </button>
+            </>
+          )}
+          {projects.length === 0 && listState === "ready" ? (
             <p className="muted">Noch kein Projekt. Die leere Liste urteilt nicht.</p>
           ) : (
             <ul className="project-list">

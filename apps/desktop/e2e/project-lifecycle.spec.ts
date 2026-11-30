@@ -11,11 +11,31 @@ test("Projektordner archiviert nur ausdrücklich gewählte Zusatzbestände", asy
     Object.defineProperty(navigator, "userAgent", { value: "Windows" }),
   );
   await page.reload();
-  await page.getByRole("button", { name: "Projektordner auswählen" }).click();
+  const choose = page.getByRole("button", { name: "Projektordner auswählen" });
+  const receive = page.getByRole("button", { name: "Arbeitskopie anlegen" });
+  await choose.click();
   const groups = page.getByRole("group", { name: "Separat mit Passphrase archivieren" });
   await expect(groups.locator("input:checked")).toHaveCount(0);
   await groups.getByRole("checkbox", { name: /Exporte/u }).check();
-  await page.getByRole("button", { name: "Arbeitskopie anlegen" }).click();
+  await page.evaluate(() => localStorage.setItem("kraqel-e2e-folder-outcome", "cancelPreview"));
+  await choose.click();
+  await expect(page.getByText("Ordnerauswahl abgebrochen.")).toBeVisible();
+  await expect(receive).toHaveCount(0);
+
+  await page.evaluate(() => localStorage.setItem("kraqel-e2e-folder-outcome", "archiveFailed"));
+  await choose.click();
+  await expect(groups.locator("input:checked")).toHaveCount(0);
+  await groups.getByRole("checkbox", { name: /Exporte/u }).check();
+  await receive.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Die Arbeitskopie wurde angelegt. Das Zusatzarchiv konnte am gewählten Ziel nicht veröffentlicht werden.",
+  );
+  await expect(receive).toHaveCount(0);
+
+  await page.evaluate(() => localStorage.removeItem("kraqel-e2e-folder-outcome"));
+  await choose.click();
+  await groups.getByRole("checkbox", { name: /Exporte/u }).check();
+  await receive.click();
   await expect(page.getByText("Arbeitskopie angelegt und Zusatzarchiv gespeichert.")).toBeVisible();
 });
 
@@ -191,6 +211,13 @@ test("lokales Projekt wird erst mit dem zweiten bewussten Klick gelöscht", asyn
   await cancel.press("Escape");
   await expect(remove).toBeFocused();
   await expect(openProject).toBeVisible();
+  await openProject.click();
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-project-list", "1"));
+  await page.getByRole("button", { name: "Projektübersicht" }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-project-list")))
+    .toBe("ready");
+  await page.evaluate(() => sessionStorage.removeItem("kraqel-e2e-hold-project-list"));
 
   await remove.press("Enter");
   await cancel.press("Shift+Tab");
@@ -198,8 +225,21 @@ test("lokales Projekt wird erst mit dem zweiten bewussten Klick gelöscht", asyn
     name: "Die Kommune der verlorenen Regenschirme wirklich löschen",
   });
   await expect(confirm).toBeFocused();
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-fail-list", "1"));
   await confirm.press("Enter");
   await expect(page.getByRole("heading", { name: "Projekte", exact: true })).toBeFocused();
   await expect(openProject).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Die Projektliste konnte nicht aktualisiert werden.",
+  );
+  await expect(page.getByText("Noch kein Projekt.", { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: "Projektliste erneut laden" }).click();
   await expect(page.getByText("Noch kein Projekt. Die leere Liste urteilt nicht.")).toBeVisible();
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event("kraqel-e2e-release-project-list"));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  });
+  await expect(openProject).toHaveCount(0);
 });

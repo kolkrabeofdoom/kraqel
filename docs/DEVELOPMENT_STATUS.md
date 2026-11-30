@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Projektstart und Ordnerübernahme · 30. November 2026.** Die Übersicht übernimmt nur die jüngste
+Listenantwort. Nach einem Lesefehler lässt sich die Liste separat neu laden. Der Empfang meldet die
+Anlage der Arbeitskopie unabhängig vom erneuten Lesen der Liste und vom Erfolg des optionalen
+Zusatzarchivs. Nach abgebrochener Ordnerneuwahl ist eine frische Vorschau erforderlich. Zwei
+bestehende Bedienprüfungen verwenden dafür synthetische Projekte und simulierte Desktopbefehle.
+
 **Versionsdialog und Arbeitskopien · 30. November 2026.** Im Szenenvergleich und bei einzelnen
 Projekteinträgen verwirft die Eingabe einer anderen Belegkennung die vorherige Vorschau und
 vorbereitete Auswahl in der Oberfläche. Eine neu angeforderte Eintragsliste räumt den vorherigen
