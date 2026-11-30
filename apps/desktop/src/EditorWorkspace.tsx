@@ -22,7 +22,8 @@ import {
   renameDocument,
   reorderDocuments,
   saveDocument,
-  saveSceneDraftCopy,
+  requestSceneDraftCopy,
+  type SceneDraftCopyRequest,
   type StoredDocument,
   type Workspace,
 } from "./commands";
@@ -822,10 +823,12 @@ function RichTextEditor({
 }) {
   const [status, setStatus] = useState<AutosaveStatus>("saved");
   const [revisionConflict, setRevisionConflict] = useState(false);
-  const copyId = useRef<EntityId | null>(null);
+  const copyRequest = useRef<SceneDraftCopyRequest | null>(null);
   const copyPending = useRef(false);
   const [copying, setCopying] = useState(false);
-  const [copyError, setCopyError] = useState(false);
+  const [copyState, setCopyState] = useState<"initial" | "unconfirmed" | "checked" | "changed">(
+    "initial",
+  );
   const [wordCount, setWordCount] = useState(countWords(stored.plainText));
   const [focusMode, setFocusMode] = useState(false);
   const persist = useCallback(
@@ -859,8 +862,10 @@ function RichTextEditor({
       },
     },
     onUpdate: ({ editor: current }) => {
-      copyId.current = null;
-      setCopyError(false);
+      if (copyRequest.current) {
+        copyRequest.current = null;
+        setCopyState("changed");
+      }
       onEdit();
       const document = current.getJSON();
       const content: EditorDocument = { version: editorDocumentVersion(document), document };
@@ -896,32 +901,34 @@ function RichTextEditor({
     };
   }, [autosave, pendingSave]);
 
-  const saveDraftCopy = async () => {
+  const resolveDraftCopy = async (action: "save" | "confirm") => {
     if (!editor || !revisionConflict || copyPending.current || autosave.snapshot.status !== "error")
       return;
     copyPending.current = true;
     setCopying(true);
-    setCopyError(false);
     editor.setEditable(false, false);
     try {
-      const document = editor.getJSON();
-      copyId.current ??= parseEntityId(crypto.randomUUID());
-      if (!copyId.current) throw new Error("Invalid scene ID");
-      const copy = await saveSceneDraftCopy(
-        projectId,
-        stored.node.id,
-        autosave.snapshot.revision,
-        copyId.current,
-        {
-          version: editorDocumentVersion(document),
-          document,
-        },
-      );
+      if (!copyRequest.current) {
+        if (action === "confirm") throw new Error("Missing copy request");
+        const copyId = parseEntityId(crypto.randomUUID());
+        if (!copyId) throw new Error("Invalid scene ID");
+        const document = editor.getJSON();
+        copyRequest.current = {
+          projectId,
+          documentId: stored.node.id,
+          expectedRevision: autosave.snapshot.revision,
+          copyId,
+          content: { version: editorDocumentVersion(document), document },
+        };
+      }
+      const copy = await requestSceneDraftCopy(action, copyRequest.current);
       autosave.dispose();
       onDraftCopied(copy);
     } catch {
       editor.setEditable(true, false);
-      setCopyError(true);
+      setCopyState(
+        action === "confirm" ? "checked" : copyRequest.current ? "unconfirmed" : "initial",
+      );
     } finally {
       copyPending.current = false;
       setCopying(false);
@@ -951,14 +958,32 @@ function RichTextEditor({
                   Die gespeicherte Szene hat eine andere Revision. Dein Entwurf bleibt hier
                   geöffnet.
                 </span>
-                <button type="button" onClick={() => void saveDraftCopy()}>
-                  Entwurf als eigene Szene speichern
-                </button>
-                {copyError && (
-                  <span role="alert">
-                    Die Sicherung als eigene Szene konnte nicht bestätigt werden. Dein Entwurf
-                    bleibt geöffnet.
-                  </span>
+                {copyState === "unconfirmed" || copyState === "checked" ? (
+                  <>
+                    <span role="alert">
+                      Die Sicherung als eigene Szene konnte nicht bestätigt werden. Dein Entwurf
+                      bleibt geöffnet.
+                    </span>
+                    <button type="button" onClick={() => void resolveDraftCopy("confirm")}>
+                      Sicherung erneut bestätigen
+                    </button>
+                    {copyState === "checked" && (
+                      <button type="button" onClick={() => void resolveDraftCopy("save")}>
+                        Speichern mit derselben Kennung erneut versuchen
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {copyState === "changed" && (
+                      <span>Für den früheren Stand kann bereits eine Kopie bestehen.</span>
+                    )}
+                    <button type="button" onClick={() => void resolveDraftCopy("save")}>
+                      {copyState === "changed"
+                        ? "Geänderten Entwurf als weitere Szene speichern"
+                        : "Entwurf als eigene Szene speichern"}
+                    </button>
+                  </>
                 )}
               </>
             ) : (

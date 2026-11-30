@@ -56,6 +56,7 @@ use tauri_plugin_dialog::DialogExt as _;
 use zeroize::Zeroizing;
 mod docx_import;
 mod docx_roundtrip;
+mod draft_copy;
 #[cfg(windows)]
 mod existing_folder;
 mod illustrated_export;
@@ -967,39 +968,24 @@ async fn save_editor_scene(
 #[tauri::command]
 async fn save_scene_draft_copy(
     state: State<'_, AppState>,
+    receipts: State<'_, draft_copy::Receipts>,
     request: CommandRequest<SaveSceneDraftCopyRequest>,
 ) -> Result<CommandResponse<StoredDocumentResponse>, CommandError> {
     let id = request.request_id;
     editor_v2(request, |payload| {
-        save_scene_draft_copy_impl(&state, id, payload)
+        receipts.handle(&state, id, payload, draft_copy::Action::Save)
     })
 }
 
-fn save_scene_draft_copy_impl(
-    state: &AppState,
-    request_id: uuid::Uuid,
-    request: SaveSceneDraftCopyRequest,
-) -> Result<StoredDocumentResponse, CommandError> {
-    let project = parse_project_id(request_id, &request.project_id)?;
-    let source = parse_entity_id(request_id, &request.document_id)?;
-    let copy = parse_entity_id(request_id, &request.copy_id)?;
-    let manager = manager(state, request_id)?;
-    let mut opened = manager
-        .open_project(project.to_string())
-        .map_err(|error| map_project_error(request_id, &error))?;
-    let stored = DocumentRepository::new(opened.database_mut())
-        .save_conflict_copy(
-            project,
-            source,
-            request.expected_revision,
-            copy,
-            request.content,
-        )
-        .map_err(|error| map_document_error(request_id, &error))?;
-    Ok(StoredDocumentResponse {
-        node: stored.node,
-        content: stored.content,
-        plain_text: stored.plain_text,
+#[tauri::command]
+async fn confirm_scene_draft_copy(
+    state: State<'_, AppState>,
+    receipts: State<'_, draft_copy::Receipts>,
+    request: CommandRequest<SaveSceneDraftCopyRequest>,
+) -> Result<CommandResponse<StoredDocumentResponse>, CommandError> {
+    let id = request.request_id;
+    editor_v2(request, |payload| {
+        receipts.handle(&state, id, payload, draft_copy::Action::Confirm)
     })
 }
 
@@ -4414,6 +4400,7 @@ fn setup_local_state(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     fs::create_dir_all(&project_root)?;
     #[cfg(windows)]
     app.manage(existing_folder::FolderState::default());
+    app.manage(draft_copy::Receipts::default());
     app.manage(AppState {
         project_root,
         ai_releases: Mutex::new(HashMap::new()),
@@ -4469,6 +4456,7 @@ pub fn run() {
             load_editor_scene,
             save_editor_scene,
             save_scene_draft_copy,
+            confirm_scene_draft_copy,
             rename_document,
             reorder_documents,
             delete_document,
@@ -5179,6 +5167,8 @@ mod tests {
     }
 
     fn check_conflict_copy(state: &AppState, loaded: &super::StoredDocumentResponse) {
+        use super::draft_copy::{Action, Receipts};
+        let receipts = Receipts::default();
         let scene = &loaded.node;
         let copy_request = super::SaveSceneDraftCopyRequest {
             project_id: scene.project_id.to_string(),
@@ -5191,7 +5181,8 @@ mod tests {
             },
         };
         assert_eq!(
-            super::save_scene_draft_copy_impl(state, REQUEST_ID, copy_request.clone())
+            receipts
+                .handle(state, REQUEST_ID, copy_request.clone(), Action::Save)
                 .unwrap_err()
                 .code,
             CommandErrorCode::Conflict
@@ -5200,15 +5191,68 @@ mod tests {
             expected_revision: 0,
             ..copy_request
         };
-        let copy =
-            super::save_scene_draft_copy_impl(state, REQUEST_ID, conflicting_request.clone())
-                .unwrap();
+        let copy = receipts
+            .handle(state, REQUEST_ID, conflicting_request.clone(), Action::Save)
+            .unwrap();
         assert_eq!(copy.content, conflicting_request.content);
         assert_eq!(copy.node.parent_id, scene.parent_id);
         assert_eq!(copy.node.revision, 0);
         assert_eq!(copy.node.id.to_string(), conflicting_request.copy_id);
         assert_eq!(
-            super::save_scene_draft_copy_impl(state, REQUEST_ID, conflicting_request)
+            receipts
+                .handle(
+                    state,
+                    REQUEST_ID,
+                    conflicting_request.clone(),
+                    Action::Confirm
+                )
+                .unwrap(),
+            copy
+        );
+        assert_eq!(
+            receipts
+                .handle(state, REQUEST_ID, conflicting_request.clone(), Action::Save)
+                .unwrap(),
+            copy
+        );
+        let forgotten = Receipts::default();
+        assert_eq!(
+            forgotten
+                .handle(
+                    state,
+                    REQUEST_ID,
+                    conflicting_request.clone(),
+                    Action::Confirm
+                )
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        let revised = super::SaveSceneDraftCopyRequest {
+            expected_revision: scene.revision,
+            ..conflicting_request.clone()
+        };
+        assert_eq!(
+            receipts
+                .handle(state, REQUEST_ID, revised, Action::Confirm)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        super::rename_document_impl(
+            state,
+            REQUEST_ID,
+            super::RenameDocumentRequest {
+                project_id: conflicting_request.project_id.clone(),
+                document_id: conflicting_request.copy_id.clone(),
+                expected_title: copy.node.title,
+                title: "Neue Fassung".to_owned(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            receipts
+                .handle(state, REQUEST_ID, conflicting_request, Action::Save)
                 .unwrap_err()
                 .code,
             CommandErrorCode::Conflict

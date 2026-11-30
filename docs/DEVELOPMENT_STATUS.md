@@ -1,5 +1,16 @@
 # Entwicklungsstatus
 
+**Studio: fehlende Bestätigung einer Konfliktkopie · 30. November 2026.** Meldet das Studio eine
+unbestätigte Kopie, prüft „Sicherung erneut bestätigen“ den bereits erteilten Auftrag. Eine zweite
+Sitzung kann die Kopie schon sehen, wenn die Antwort nach der Anlage verloren ging. Kann der
+laufende Desktop die Kopie eindeutig zuordnen, öffnet sie sich zum Weiterschreiben. Scheitert die
+Prüfung, bleibt der Entwurf offen; ein erneuter Speicherauftrag mit derselben Kennung erfordert
+einen eigenen Klick. Wer inzwischen weiterschreibt, sieht vor dem Speichern des geänderten Entwurfs
+einen Hinweis auf eine mögliche frühere Kopie. Der Desktop hält die letzten 128 Belege nur im
+Arbeitsspeicher. Ein Beleg enthält die Kopiekennung und Prüfsummen für Auftrag und Ergebnis. Nach
+einem Neustart oder der Verdrängung des Belegs kann die reine Prüfung die Kopie nicht mehr
+bestätigen.
+
 **Studio: Konfliktentwurf als eigene Szene · 30. November 2026.** Nach einem Revisionskonflikt lässt
 sich der offene Entwurf auf ausdrücklichen Aufruf als Szene mit dem Titelzusatz „(Entwurf)“ am Ende
 des aktuellen Quellkapitels sichern. Der lokale Befehl prüft die neuere Quellrevision und legt die

@@ -127,7 +127,12 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     request.payload.expectedChildIds.length > 0;
   const version =
     guardedDelete ||
-    ["save_editor_scene", "load_editor_scene", "save_scene_draft_copy"].includes(command)
+    [
+      "save_editor_scene",
+      "load_editor_scene",
+      "save_scene_draft_copy",
+      "confirm_scene_draft_copy",
+    ].includes(command)
       ? 2
       : 1;
   if (!request || request.contractVersion !== version)
@@ -145,7 +150,10 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     sessionStorage.removeItem("kraqel-e2e-fail-next-diff");
     throw new Error("Controlled E2E diff read failure");
   }
-  const data = execute(command, request);
+  const data =
+    command === "save_scene_draft_copy" || command === "confirm_scene_draft_copy"
+      ? await handleDraftCopy(command, request)
+      : execute(command, request);
   const gate = responseGates[command];
   if (gate && sessionStorage.getItem(gate[0])) {
     const [flag, releaseEvent] = gate;
@@ -159,6 +167,58 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     requestId: request.requestId,
     data,
   } as T;
+}
+
+// Test receipts belong to this command session; project fixtures persist across page loads.
+const draftCopyReceipts = new Map<string, { digest: string; node: DocumentNode }>();
+
+async function handleDraftCopy(
+  command: "confirm_scene_draft_copy" | "save_scene_draft_copy",
+  request: CommandRequest,
+): Promise<StoredDocument> {
+  const { payload } = request;
+  const copyId = String(payload.copyId);
+  const input = JSON.stringify([
+    payload.projectId,
+    payload.documentId,
+    payload.expectedRevision,
+    copyId,
+    payload.content,
+  ]);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  const digest = Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const receipt = draftCopyReceipts.get(copyId);
+  if (receipt || command === "confirm_scene_draft_copy") {
+    const current = readState()
+      .projects.find(({ project }) => project.id === payload.projectId)
+      ?.documents.find(({ node }) => node.id === copyId);
+    if (
+      !receipt ||
+      !current ||
+      receipt.digest !== digest ||
+      JSON.stringify(current.node) !== JSON.stringify(receipt.node) ||
+      JSON.stringify(current.content) !== JSON.stringify(payload.content) ||
+      current.plainText !== plainTextFromDocument(current.content)
+    ) {
+      throw {
+        contractVersion: request.contractVersion,
+        requestId: request.requestId,
+        code: "CONFLICT",
+        message: "Draft copy confirmation conflict",
+        retryable: false,
+      };
+    }
+    return current;
+  }
+  const copy = execute("save_scene_draft_copy", request) as StoredDocument;
+  draftCopyReceipts.set(copyId, { digest, node: copy.node });
+  if (sessionStorage.getItem("kraqel-e2e-lose-draft-copy-response")) {
+    sessionStorage.removeItem("kraqel-e2e-lose-draft-copy-response");
+    throw new Error("Controlled response loss after draft copy commit");
+  }
+  return copy;
 }
 
 function execute(

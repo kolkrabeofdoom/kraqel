@@ -357,16 +357,20 @@ export async function saveDocument(
   return response.data.revision;
 }
 
-export async function saveSceneDraftCopy(
-  projectId: ProjectId,
-  documentId: EntityId,
-  expectedRevision: number,
-  copyId: EntityId,
-  content: EditorDocument,
+export interface SceneDraftCopyRequest {
+  readonly projectId: ProjectId;
+  readonly documentId: EntityId;
+  readonly expectedRevision: number;
+  readonly copyId: EntityId;
+  readonly content: EditorDocument;
+}
+
+export async function requestSceneDraftCopy(
+  action: "save" | "confirm",
+  payload: SceneDraftCopyRequest,
 ): Promise<StoredDocument> {
-  const payload = { projectId, documentId, expectedRevision, copyId, content };
-  const response = await callCommand<typeof payload, StoredDocument>(
-    "save_scene_draft_copy",
+  const response = await callCommand<SceneDraftCopyRequest, StoredDocument>(
+    action === "confirm" ? "confirm_scene_draft_copy" : "save_scene_draft_copy",
     payload,
     2,
   );

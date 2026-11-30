@@ -26,6 +26,7 @@ kraqel-isolation-probe = { path = "../../../scripts/runtime-isolation/probe", fe
 kraqel-isolation-test-adapter = { path = "../isolation-test-adapter", optional = true }
 
 [dependencies]
+sha2 = "0.10"
 base64 = "0.22"
 kraqel-ai-service = { path = "../../../crates/ai-service" }
 kraqel-asset-service = { path = "../../../crates/asset-service" }

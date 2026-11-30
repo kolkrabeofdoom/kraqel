@@ -416,14 +416,40 @@ impl ProjectManager {
         &self,
         relative_path: impl AsRef<Path>,
     ) -> Result<ManagedProject, ProjectError> {
+        self.open_project_with(relative_path.as_ref(), |path| {
+            Database::open(path).map_err(map_open_error)
+        })
+    }
+
+    /// Öffnet den vorhandenen Stand über eine reine SQLite-Leseverbindung ohne Migration.
+    ///
+    /// # Errors
+    ///
+    /// Unsichere Pfade, fehlende Datenbanken und nicht unterstützte Schemata werden abgewiesen.
+    pub fn open_project_read_only(
+        &self,
+        relative_path: impl AsRef<Path>,
+    ) -> Result<ManagedProject, ProjectError> {
+        self.open_project_with(relative_path.as_ref(), |path| {
+            Ok(Database {
+                connection: open_read_only(path)?,
+            })
+        })
+    }
+
+    fn open_project_with(
+        &self,
+        relative_path: &Path,
+        open: impl FnOnce(&Path) -> Result<Database, ProjectError>,
+    ) -> Result<ManagedProject, ProjectError> {
         let directory =
-            self.resolve_existing_directory(relative_path.as_ref(), ProjectError::ProjectMissing)?;
+            self.resolve_existing_directory(relative_path, ProjectError::ProjectMissing)?;
         let database_path = self.resolve_regular_child(
             &directory,
             DATABASE_FILE_NAME,
             ProjectError::DatabaseMissing,
         )?;
-        let database = Database::open(&database_path).map_err(map_open_error)?;
+        let database = open(&database_path)?;
         verify_connection(database.connection())?;
         Ok(ManagedProject {
             directory,

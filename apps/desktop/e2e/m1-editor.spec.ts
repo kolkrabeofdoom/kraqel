@@ -140,7 +140,22 @@ test("Drehbuchrollen bleiben nach Autosave und Wiederöffnen über die Tastatur 
   await expect(editor.locator("[data-kraqel-role=transition]")).toHaveText(
     "Schwarzblende im Archiv.",
   );
-  await saveCopy.press("Enter");
+  const retryCopy = page.getByRole("button", { name: "Sicherung erneut bestätigen" });
+  await retryCopy.press("Enter");
+  const retrySave = page.getByRole("button", {
+    name: "Speichern mit derselben Kennung erneut versuchen",
+  });
+  await expect(retrySave).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-lose-draft-copy-response", "1"));
+  await retrySave.press("Enter");
+  await expect(editor.locator("[data-kraqel-role=transition]")).toHaveText(
+    "Schwarzblende im Archiv.",
+  );
+  await other.getByRole("button", { name: "Projektübersicht" }).click();
+  await reopen.click();
+  const copies = other.locator(".scene-button").filter({ hasText: "Entwurf" });
+  await expect(copies).toHaveCount(1);
+  await retryCopy.press("Enter");
   const copyEditor = page.getByRole("textbox", { name: /Text von .*Entwurf/ });
   await expect(copyEditor.locator("[data-kraqel-role=transition]")).toHaveText(
     "Schwarzblende im Archiv.",
@@ -152,7 +167,8 @@ test("Drehbuchrollen bleiben nach Autosave und Wiederöffnen über die Tastatur 
   await reopen.click();
   await expect(otherEditor.locator("[data-kraqel-role=action]").last()).toHaveText(storedText);
   await expect(otherEditor.locator("[data-kraqel-role=transition]")).toHaveCount(0);
-  await other.locator(".scene-button").filter({ hasText: "Entwurf" }).click();
+  await expect(copies).toHaveCount(1);
+  await copies.click();
   await expect(
     other
       .getByRole("textbox", { name: /Text von .*Entwurf/ })
