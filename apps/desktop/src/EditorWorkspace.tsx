@@ -20,6 +20,7 @@ import {
   KraqelCommandError,
   loadDocument,
   renameDocument,
+  readManuscriptOutline,
   reorderDocuments,
   saveDocument,
   requestSceneDraftCopy,
@@ -95,8 +96,14 @@ const navigationGroups: readonly {
   },
 ];
 
+type StudioWorkspace = Workspace & { readonly outlineRead?: "pending" | "failed" | "sceneChanged" };
+
+function includeCreatedNode(documents: readonly DocumentNode[], node: DocumentNode) {
+  return documents.some(({ id }) => id === node.id) ? documents : [...documents, node];
+}
+
 export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspaceProps) {
-  const [workspace, setWorkspace] = useState(initialWorkspace);
+  const [workspace, setWorkspace] = useState<StudioWorkspace>(initialWorkspace);
   const tree = useMemo(() => buildDocumentTree(workspace.documents), [workspace.documents]);
   const [activeId, setActiveId] = useState<EntityId | null>(
     () => tree.find((chapter) => chapter.children.length > 0)?.children[0]?.id ?? null,
@@ -141,6 +148,43 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   }, [docxChapter]);
 
   const manuscriptOpen = view === "manuscript";
+
+  useEffect(() => {
+    if (workspace.outlineRead !== "pending") return;
+    let active = true;
+    const currentScene =
+      manuscriptOpen && activeId
+        ? workspace.documents.find(({ id }) => id === activeId)
+        : undefined;
+    void readManuscriptOutline(workspace.project.id)
+      .then((documents) => {
+        if (!active) return;
+        const refreshedScene = currentScene && documents.find(({ id }) => id === currentScene.id);
+        setWorkspace((current) => {
+          // Local acknowledgements invalidate this read and start a fresh one.
+          if (current !== workspace) return current;
+          if (
+            currentScene &&
+            (!refreshedScene ||
+              refreshedScene.title !== currentScene.title ||
+              refreshedScene.revision !== currentScene.revision)
+          ) {
+            return { ...current, outlineRead: "sceneChanged" };
+          }
+          return { project: current.project, documents };
+        });
+      })
+      .catch(() => {
+        if (active)
+          setWorkspace((current) =>
+            current === workspace ? { ...current, outlineRead: "failed" } : current,
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspace, manuscriptOpen, activeId]);
+
   useEffect(() => {
     setFailedScene(null);
     setStored(null);
@@ -176,7 +220,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         kind: "chapter",
         title: `Kapitel ${chapterCount(workspace.documents) + 1}`,
       });
-      setWorkspace((current) => ({ ...current, documents: [...current.documents, node] }));
+      setWorkspace((current) => ({
+        ...current,
+        documents: includeCreatedNode(current.documents, node),
+      }));
     } catch {
       setError("Das Kapitel konnte nicht angelegt werden.");
     } finally {
@@ -197,7 +244,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       if (!(await mayLeave())) return;
       const node = await create();
       if (!node) return;
-      setWorkspace((current) => ({ ...current, documents: [...current.documents, node] }));
+      setWorkspace((current) => ({
+        ...current,
+        documents: includeCreatedNode(current.documents, node),
+      }));
       if (sceneActivity.current === initialActivity) {
         setActiveId(node.id);
         setError(null);
@@ -412,6 +462,23 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 + Kapitel
               </button>
             </div>
+            {(workspace.outlineRead === "failed" || workspace.outlineRead === "sceneChanged") && (
+              <div>
+                <p role="alert">
+                  {workspace.outlineRead === "sceneChanged"
+                    ? "Der gespeicherte Stand der ausgewählten Szene hat sich geändert. Sichere deinen Entwurf und öffne das Projekt erneut, um den aktuellen Stand zu sehen."
+                    : "Der Manuskriptbaum konnte nicht aktualisiert werden."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWorkspace((current) => ({ ...current, outlineRead: "pending" }))
+                  }
+                >
+                  Manuskriptbaum erneut laden
+                </button>
+              </div>
+            )}
             <div role="tree" aria-label="Dokumentbaum" className="document-tree">
               {tree.map((chapter, index) => (
                 <ChapterTree
@@ -477,7 +544,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 onDraftCopied={(copy) => {
                   setWorkspace((current) => ({
                     ...current,
-                    documents: [...current.documents, copy.node],
+                    documents: includeCreatedNode(current.documents, copy.node),
+                    outlineRead: "pending",
                   }));
                   setError(null);
                   setDocxChapter(null);

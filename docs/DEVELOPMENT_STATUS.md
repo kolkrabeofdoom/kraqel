@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio: Manuskriptbaum nach einer Konfliktkopie · 30. November 2026.** Nach bestätigter Anlage
+oder Wiederbestätigung einer Konfliktkopie öffnet das Studio die Kopie und lädt die Gliederung über
+eine schreibgeschützte SQLite-Verbindung. Der Abruf liefert ausschließlich Baumknoten. Bei einem
+Lesefehler bleibt die Kopie bearbeitbar. „Manuskriptbaum erneut laden“ wiederholt den Abruf. Der
+Zwei-Sitzungs-Bedienlauf prüft einen Lesefehler, Weiterschreiben während der Wiederholung und die
+Sichtbarkeit von Original und beiden Entwürfen im selben Fenster.
+
 **Studio: zusätzliche Szene nach Konflikt an einer Kopie · 30. November 2026.** Hat eine zweite
 Sitzung eine unbestätigte Konfliktkopie weiterbearbeitet, kann der offene lokale Entwurf separat
 gesichert werden. Nach abgewiesener Prüfung und abgewiesenem Speicherauftrag mit derselben Kennung

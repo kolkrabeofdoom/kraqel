@@ -106,6 +106,7 @@ export class Channel<T> {
 
 const responseGates: Readonly<Record<string, readonly [string, string] | undefined>> = {
   create_document: ["kraqel-e2e-hold-create-document", "kraqel-e2e-release-create-document"],
+  read_manuscript_outline: ["kraqel-e2e-hold-outline", "kraqel-e2e-release-outline"],
   list_projects: ["kraqel-e2e-hold-project-list", "kraqel-e2e-release-project-list"],
   reorder_documents: ["kraqel-e2e-hold-order", "kraqel-e2e-release-order"],
   rename_document: ["kraqel-e2e-hold-rename", "kraqel-e2e-release-rename"],
@@ -404,6 +405,12 @@ function execute(
       localStorage.setItem("kraqel-e2e-roundtrip-export", JSON.stringify(current));
       return { ...manuscriptExportResult(current, "docx"), fileName: "manuskript-roundtrip.docx" };
     }
+    case "read_manuscript_outline":
+      if (sessionStorage.getItem("kraqel-e2e-fail-outline")) {
+        sessionStorage.removeItem("kraqel-e2e-fail-outline");
+        throw new Error("Controlled outline read failure");
+      }
+      return workspace(findProject(state, payload.projectId)).documents;
     case "open_workspace":
       return workspace(findProject(state, payload.projectId));
     case "create_document": {

@@ -301,6 +301,17 @@ export async function openWorkspace(projectId: ProjectId): Promise<Workspace> {
   return response.data;
 }
 
+export async function readManuscriptOutline(
+  projectId: ProjectId,
+): Promise<readonly DocumentNode[]> {
+  return (
+    await callCommand<{ projectId: ProjectId }, readonly DocumentNode[]>(
+      "read_manuscript_outline",
+      { projectId },
+    )
+  ).data;
+}
+
 export async function createDocument(input: CreateDocumentInput): Promise<DocumentNode> {
   const response = await callCommand<CreateDocumentInput, DocumentNode>("create_document", input);
   return response.data;

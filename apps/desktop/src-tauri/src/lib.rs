@@ -814,6 +814,21 @@ fn open_workspace(
     clippy::needless_pass_by_value,
     reason = "Tauri besitzt Command-Argumente"
 )]
+fn read_manuscript_outline(
+    state: State<'_, AppState>,
+    request: CommandRequest<ProjectRequest>,
+) -> Result<CommandResponse<Vec<DocumentNode>>, CommandError> {
+    require_current_contract(&request)?;
+    let nodes =
+        read_manuscript_outline_impl(&state, request.request_id, &request.payload.project_id)?;
+    Ok(CommandResponse::current(request.request_id, nodes))
+}
+
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri besitzt Command-Argumente"
+)]
 fn create_document(
     state: State<'_, AppState>,
     request: CommandRequest<CreateDocumentRequest>,
@@ -2589,8 +2604,27 @@ fn open_workspace_impl(
     let mut opened = manager
         .open_project(project_id.to_string())
         .map_err(|error| map_project_error(request_id, &error))?;
-    let name: String = opened
-        .database()
+    workspace_metadata(opened.database_mut(), project_id, request_id)
+}
+
+fn read_manuscript_outline_impl(
+    state: &AppState,
+    request_id: uuid::Uuid,
+    project_id: &str,
+) -> Result<Vec<DocumentNode>, CommandError> {
+    let project_id = parse_project_id(request_id, project_id)?;
+    let mut opened = manager(state, request_id)?
+        .open_project_read_only(project_id.to_string())
+        .map_err(|error| map_project_error(request_id, &error))?;
+    Ok(workspace_metadata(opened.database_mut(), project_id, request_id)?.documents)
+}
+
+fn workspace_metadata(
+    database: &mut kraqel_storage::Database,
+    project_id: ProjectId,
+    request_id: uuid::Uuid,
+) -> Result<WorkspaceResponse, CommandError> {
+    let name: String = database
         .connection()
         .query_row(
             "SELECT name FROM project WHERE id = ?1",
@@ -2598,7 +2632,7 @@ fn open_workspace_impl(
             |row| row.get(0),
         )
         .map_err(|_| CommandError::internal(request_id))?;
-    let repository = DocumentRepository::new(opened.database_mut());
+    let repository = DocumentRepository::new(database);
     let documents = repository
         .list(project_id)
         .map_err(|error| map_document_error(request_id, &error))?;
@@ -4448,6 +4482,7 @@ pub fn run() {
             export_roundtrip_manuscript,
             export_illustrated_manuscript,
             open_workspace,
+            read_manuscript_outline,
             create_document,
             import_text_document,
             import_docx_document,
@@ -5274,6 +5309,15 @@ mod tests {
             .handle(state, REQUEST_ID, fresh_copy(), Action::Save)
             .unwrap();
         assert_eq!(next.node.title, first_title);
+        let outline =
+            super::read_manuscript_outline_impl(state, REQUEST_ID, &scene.project_id.to_string())
+                .unwrap();
+        assert!(outline.contains(&next.node));
+        assert!(
+            outline
+                .iter()
+                .any(|node| node.id == copy.node.id && node.title == "Neue Fassung")
+        );
         assert_eq!(
             receipts
                 .handle(state, REQUEST_ID, conflicting_request, Action::Save)

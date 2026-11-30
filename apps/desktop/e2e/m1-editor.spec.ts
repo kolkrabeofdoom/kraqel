@@ -221,14 +221,35 @@ test("Eine inzwischen bearbeitete Konfliktkopie bleibt bei der ausdrücklichen Z
   await expect(firstCopy).toHaveText("In der zweiten Sitzung fortgeschrieben.");
 
   await propose.click();
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-fail-outline", "1"));
   await confirm.click();
   const newCopy = page.getByRole("textbox", { name: "Text von Szene 1 (Entwurf 2)", exact: true });
   await expect(newCopy).toHaveText("Mein lokaler Entwurf.");
+  const retryTree = page.getByRole("button", { name: "Manuskriptbaum erneut laden" });
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-outline", "1"));
+  await retryTree.click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-outline")))
+    .toBe("ready");
+  const continuedText = "Im neuen Entwurf weitergeschrieben.";
+  await newCopy.fill(continuedText);
+  await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-outline");
+    window.dispatchEvent(new Event("kraqel-e2e-release-outline"));
+  });
+  await expect(page.locator(".scene-button")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Szene 1 (Entwurf)", exact: true })).toBeVisible();
+  await expect(newCopy).toHaveText(continuedText);
   await other.getByRole("button", { name: "Projektübersicht" }).click();
   await reopen.click();
   await expect(other.locator(".scene-button")).toHaveCount(3);
   await other.getByRole("button", { name: "Szene 1 (Entwurf)", exact: true }).click();
   await expect(firstCopy).toHaveText("In der zweiten Sitzung fortgeschrieben.");
+  await other.getByRole("button", { name: "Szene 1 (Entwurf 2)", exact: true }).click();
+  await expect(
+    other.getByRole("textbox", { name: "Text von Szene 1 (Entwurf 2)", exact: true }),
+  ).toHaveText(continuedText);
 });
 
 test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent", async ({
