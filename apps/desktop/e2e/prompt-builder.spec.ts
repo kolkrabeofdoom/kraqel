@@ -52,7 +52,18 @@ test("Bildprompt-Builder speichert und exportiert einen lokalen, editierbaren En
   const editedText = `${await promptText.inputValue()}\nKomposition: solidarisch und freundlich.`;
   await page.getByLabel("Name", { exact: true }).fill("Corax und die verdächtige Teekanne");
   await promptText.fill(editedText);
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-prompt-save", "1"));
   await page.getByRole("button", { name: "Lokal speichern" }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-prompt-save")))
+    .toBe("ready");
+  await expect(promptText).not.toBeEditable();
+  await expect(page.getByLabel("Name", { exact: true })).not.toBeEditable();
+  await expect(page.getByRole("button", { name: "Leeren" })).toBeDisabled();
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-prompt-save");
+    window.dispatchEvent(new Event("kraqel-e2e-release-prompt-save"));
+  });
   await expect(page.getByRole("status")).toHaveText("Der Promptentwurf wurde lokal gespeichert.");
 
   await page.getByRole("button", { name: "Leeren" }).click();
@@ -63,6 +74,12 @@ test("Bildprompt-Builder speichert und exportiert einen lokalen, editierbaren En
   await savedDraft.getByRole("button", { name: "Bearbeiten" }).click();
   await expect(promptText).toHaveValue(editedText);
 
+  const finalText = editedText + " Mit Teetasse.";
+  await promptText.fill(finalText);
+  await expect(page.getByRole("button", { name: "Als UTF-8-Text exportieren" })).toBeDisabled();
+  await page.getByRole("button", { name: "Lokal speichern" }).click();
+  await expect(savedDraft).toHaveCount(1);
+  await expect(promptText).toHaveValue(finalText);
   await page.getByRole("button", { name: "Als UTF-8-Text exportieren" }).click();
   await expect(page.getByRole("status")).toContainText(/UTF-8-Export fertig: bildprompt-.+\.txt/);
   await expect(page.getByRole("status")).toContainText(/\([1-9][0-9]* Bytes\)/);

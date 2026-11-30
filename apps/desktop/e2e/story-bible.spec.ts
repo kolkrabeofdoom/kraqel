@@ -61,11 +61,28 @@ test("Story-Bibel verbindet Suche, gerichtete Beziehung und Szenen-Rückverweis"
   await expect(page.getByRole("textbox", { name: "Text von Szene 1" })).toBeVisible();
 
   await page.getByRole("button", { name: "Story-Bibel", exact: true }).click();
+  await entityList.getByRole("button", { name: /Archiv der Möwen/ }).click();
+  const editName = page.locator(".entity-edit-form").getByLabel("Name", { exact: true });
+  await editName.fill("Archiv am Kai");
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-story-update", "1"));
+  await page.getByRole("button", { name: "Eintrag speichern" }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-story-update")))
+    .toBe("ready");
   await entityList.getByRole("button", { name: /Mara/ }).click();
+  await expect(editName).toHaveValue("Mara");
+  await page.getByPlaceholder("Wert").fill("Entwurf nach Auswahlwechsel");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-story-update");
+    window.dispatchEvent(new Event("kraqel-e2e-release-story-update"));
+  });
+  await expect(entityList.getByRole("button", { name: /Archiv am Kai/ })).toBeVisible();
+  await expect(editName).toHaveValue("Mara");
+  await expect(page.getByPlaceholder("Wert")).toHaveValue("Entwurf nach Auswahlwechsel");
   const relations = page.getByRole("region", { name: "Beziehungen" });
   await relations.getByRole("button", { name: "Entfernen", exact: true }).press("Enter");
   await relations
-    .getByRole("button", { name: "Beziehung „bewacht“ zu „Archiv der Möwen“ entfernen" })
+    .getByRole("button", { name: "Beziehung „bewacht“ zu „Archiv am Kai“ entfernen" })
     .press("Enter");
   await expect(relations.getByRole("heading", { name: "Beziehungen" })).toBeFocused();
   await expect(relations.getByText("bewacht", { exact: true })).toHaveCount(0);
@@ -76,7 +93,7 @@ test("Story-Bibel verbindet Suche, gerichtete Beziehung und Szenen-Rückverweis"
   await page.getByRole("button", { name: "„Mara“ samt Beziehungen löschen" }).press("Enter");
   await expect(search).toBeFocused();
   await expect(entityList.getByRole("button", { name: /Mara/ })).toHaveCount(0);
-  await expect(entityList.getByRole("button", { name: /Archiv der Möwen/ })).toBeVisible();
+  await expect(entityList.getByRole("button", { name: /Archiv am Kai/ })).toBeVisible();
 });
 
 test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten Eintrag", async ({

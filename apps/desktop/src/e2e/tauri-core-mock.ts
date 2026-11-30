@@ -103,6 +103,12 @@ export class Channel<T> {
   }
 }
 
+const responseGates: Readonly<Record<string, readonly [string, string] | undefined>> = {
+  import_text_document: ["kraqel-e2e-hold-text-import", "kraqel-e2e-release-import"],
+  create_image_prompt_draft: ["kraqel-e2e-hold-prompt-save", "kraqel-e2e-release-prompt-save"],
+  update_story_entity: ["kraqel-e2e-hold-story-update", "kraqel-e2e-release-story-update"],
+};
+
 export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise<T> {
   if (command.startsWith("isolation_test_")) return (await isolationCommand(command)) as T;
   const request = args.request;
@@ -116,10 +122,12 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
   }
 
   const data = execute(command, request);
-  if (command === "import_text_document" && sessionStorage.getItem("kraqel-e2e-hold-text-import")) {
-    sessionStorage.setItem("kraqel-e2e-hold-text-import", "ready");
+  const gate = responseGates[command];
+  if (gate && sessionStorage.getItem(gate[0])) {
+    const [flag, releaseEvent] = gate;
+    sessionStorage.setItem(flag, "ready");
     await new Promise<void>((resolve) =>
-      window.addEventListener("kraqel-e2e-release-import", () => resolve(), { once: true }),
+      window.addEventListener(releaseEvent, () => resolve(), { once: true }),
     );
   }
   return {

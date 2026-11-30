@@ -28,6 +28,8 @@ test("Visuelle Profile und Stilvorlagen bleiben nach Ansichtswechsel erhalten", 
   await expect(page.getByRole("status")).toHaveText("Visuelles Profil gespeichert.");
   await expect(page.getByRole("button", { name: "Profil löschen" })).toBeVisible();
 
+  const draftTraits = "Gefieder: mit silberner Feder";
+  await page.getByLabel("Kernmerkmale").fill(draftTraits);
   await page.getByLabel("Name", { exact: true }).fill("Ökosozialer Solarpunk");
   await page.getByLabel("Visuelle Regeln").fill(rules);
   await page.getByRole("checkbox", { name: "Orte" }).check();
@@ -36,6 +38,7 @@ test("Visuelle Profile und Stilvorlagen bleiben nach Ansichtswechsel erhalten", 
     "Stilvorlage „Ökosozialer Solarpunk“ gespeichert.",
   );
 
+  await expect(page.getByLabel("Kernmerkmale")).toHaveValue(draftTraits);
   const preset = page.locator(".preset-card").filter({ hasText: "Ökosozialer Solarpunk" });
   await expect(preset).toContainText("Figuren, Orte");
   await expect(preset).toContainText("Moosgrün und Kupfer");

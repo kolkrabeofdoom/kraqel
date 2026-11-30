@@ -61,23 +61,9 @@ export function StoryBible({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const refreshList = async (
-    preferredId: EntityId | null = selectedId,
-    nextQuery = query,
-    nextKindFilter: EntityKind | "" = kindFilter,
-  ) => {
-    const [result, complete] = await Promise.all([
-      listStoryEntities(projectId, nextQuery, nextKindFilter || null),
-      listStoryEntities(projectId),
-    ]);
-    setEntities(result);
-    setAllEntities(complete);
-    const nextId =
-      preferredId && result.some(({ id }) => id === preferredId)
-        ? preferredId
-        : (result[0]?.id ?? null);
-    setSelectedId(nextId);
-  };
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const activity = useRef(0);
+  const refresh = () => setRefreshVersion((version) => version + 1);
 
   useEffect(() => {
     let active = true;
@@ -99,7 +85,7 @@ export function StoryBible({
     return () => {
       active = false;
     };
-  }, [kindFilter, projectId, query]);
+  }, [kindFilter, projectId, query, refreshVersion]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -107,20 +93,24 @@ export function StoryBible({
       return;
     }
     let active = true;
-    setDetails(null);
+    setDetails((current) => (current?.entity.id === selectedId ? current : null));
     void loadStoryEntity(projectId, selectedId)
       .then((result) => active && setDetails(result))
       .catch(() => active && setError("Der Story-Bibel-Eintrag konnte nicht geladen werden."));
     return () => {
       active = false;
     };
-  }, [projectId, selectedId]);
+  }, [projectId, selectedId, refreshVersion]);
 
-  const handleCreated = async (entity: StoryEntity) => {
-    setQuery("");
-    setKindFilter("");
-    await refreshList(entity.id, "", "");
-    setDetails(await loadStoryEntity(projectId, entity.id));
+  const create = async (name: string, kind: EntityKind) => {
+    const before = activity.current;
+    const entity = await createStoryEntity({ projectId, kind, name, properties: {} });
+    if (activity.current === before) {
+      setQuery("");
+      setKindFilter("");
+      setSelectedId(entity.id);
+    }
+    refresh();
   };
 
   return (
@@ -130,7 +120,7 @@ export function StoryBible({
           <span className="eyebrow">Weltdaten</span>
           <h2 id="story-bible-title">Story-Bibel</h2>
         </div>
-        <CreateEntityForm projectId={projectId} onCreated={handleCreated} onError={setError} />
+        <CreateEntityForm onCreate={create} onError={setError} />
       </header>
 
       {error ? (
@@ -147,14 +137,20 @@ export function StoryBible({
             id="entity-search"
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(event) => {
+              activity.current++;
+              setQuery(event.currentTarget.value);
+            }}
             placeholder="Name oder Eigenschaft"
           />
           <label htmlFor="entity-kind-filter">Art</label>
           <select
             id="entity-kind-filter"
             value={kindFilter}
-            onChange={(event) => setKindFilter(event.currentTarget.value as EntityKind | "")}
+            onChange={(event) => {
+              activity.current++;
+              setKindFilter(event.currentTarget.value as EntityKind | "");
+            }}
           >
             <option value="">Alle Arten</option>
             {entityKinds.map((kind) => (
@@ -173,7 +169,10 @@ export function StoryBible({
                   type="button"
                   className={selectedId === entity.id ? "entity-button active" : "entity-button"}
                   aria-pressed={selectedId === entity.id}
-                  onClick={() => setSelectedId(entity.id)}
+                  onClick={() => {
+                    activity.current++;
+                    setSelectedId(entity.id);
+                  }}
                 >
                   <span>{entity.name}</span>
                   <small>{kindLabel(entity.kind)}</small>
@@ -183,8 +182,13 @@ export function StoryBible({
           </ul>
         </aside>
 
-        <div className="entity-details">
-          {details ? (
+        <div
+          className="entity-details"
+          onChangeCapture={() => {
+            activity.current++;
+          }}
+        >
+          {details && details.entity.id === selectedId ? (
             <EntityEditor
               key={details.entity.id}
               details={details}
@@ -192,10 +196,7 @@ export function StoryBible({
               documents={documents}
               activeDocumentId={activeDocumentId}
               onSelectDocument={onSelectDocument}
-              onChanged={async (entityId) => {
-                await refreshList(entityId);
-                setDetails(await loadStoryEntity(projectId, entityId));
-              }}
+              onChanged={refresh}
               onDeleted={(returnFocus) => {
                 const removed = details.entity.id;
                 setEntities((current) => current.filter((entity) => entity.id !== removed));
@@ -206,6 +207,7 @@ export function StoryBible({
                     : current,
                 );
                 setDetails((current) => (current?.entity.id === removed ? null : current));
+                refresh();
                 if (returnFocus) search.current?.focus();
               }}
               onError={setError}
@@ -220,25 +222,27 @@ export function StoryBible({
 }
 
 function CreateEntityForm({
-  projectId,
-  onCreated,
+  onCreate,
   onError,
 }: {
-  readonly projectId: ProjectId;
-  readonly onCreated: (entity: StoryEntity) => Promise<void>;
+  readonly onCreate: (name: string, kind: EntityKind) => Promise<void>;
   readonly onError: (message: string) => void;
 }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<EntityKind>("character");
+  const [creating, setCreating] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (creating) return;
+    setCreating(true);
     try {
-      const entity = await createStoryEntity({ projectId, kind, name, properties: {} });
+      await onCreate(name, kind);
       setName("");
-      await onCreated(entity);
     } catch {
       onError("Der Story-Bibel-Eintrag konnte nicht angelegt werden.");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -246,6 +250,7 @@ function CreateEntityForm({
     <form className="create-entity-form" onSubmit={(event) => void submit(event)}>
       <label htmlFor="new-entity-kind">Art</label>
       <select
+        disabled={creating}
         id="new-entity-kind"
         value={kind}
         onChange={(event) => setKind(event.currentTarget.value as EntityKind)}
@@ -258,13 +263,14 @@ function CreateEntityForm({
       </select>
       <label htmlFor="new-entity-name">Name</label>
       <input
+        readOnly={creating}
         id="new-entity-name"
         value={name}
         maxLength={240}
         required
         onChange={(event) => setName(event.currentTarget.value)}
       />
-      <button type="submit" className="compact">
+      <button type="submit" className="compact" disabled={creating}>
         + Eintrag
       </button>
     </form>
@@ -286,7 +292,7 @@ function EntityEditor({
   readonly documents: readonly DocumentNode[];
   readonly activeDocumentId: EntityId | null;
   readonly onSelectDocument: (id: EntityId) => void;
-  readonly onChanged: (entityId: EntityId) => Promise<void>;
+  readonly onChanged: () => void;
   readonly onDeleted: (returnFocus: boolean) => void;
   readonly onError: (message: string) => void;
 }) {
@@ -369,9 +375,7 @@ function EntityEditor({
           value: saved.properties[row.key.trim()] ?? row.value,
         })),
       );
-      await onChanged(details.entity.id).catch(() =>
-        onError("Der Eintrag wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden."),
-      );
+      onChanged();
     } catch {
       onError("Der Story-Bibel-Eintrag konnte nicht gespeichert werden.");
     } finally {
@@ -390,7 +394,7 @@ function EntityEditor({
         relationKind,
       );
       setRelationKind("");
-      await onChanged(details.entity.id);
+      onChanged();
     } catch {
       onError("Die Beziehung konnte nicht angelegt werden.");
     }
@@ -417,11 +421,7 @@ function EntityEditor({
       setMergeSourceId("");
       setMergeStatus(`„${mergeSource.name}“ wurde in „${details.entity.name}“ zusammengeführt.`);
       if (document.activeElement === trigger) nameField.current?.focus();
-      await onChanged(details.entity.id).catch(() =>
-        onError(
-          "Die Einträge wurden zusammengeführt. Die Ansicht konnte nicht aktualisiert werden.",
-        ),
-      );
+      onChanged();
     } catch {
       setMergeStatus(null);
       onError("Die Einträge konnten nicht zusammengeführt werden. Es wurden keine Daten geändert.");
@@ -634,11 +634,7 @@ function EntityEditor({
                   try {
                     await deleteStoryRelation(details.entity.projectId, relation.id);
                     if (document.activeElement === trigger) relationsHeading.current?.focus();
-                    await onChanged(details.entity.id).catch(() =>
-                      onError(
-                        "Die Beziehung wurde entfernt. Die Ansicht konnte nicht aktualisiert werden.",
-                      ),
-                    );
+                    onChanged();
                   } catch {
                     onError("Die Beziehung konnte nicht gelöscht werden.");
                   } finally {
@@ -699,7 +695,7 @@ function EntityEditor({
               className="compact"
               onClick={() =>
                 void linkStoryEntity(details.entity.projectId, activeDocumentId, details.entity.id)
-                  .then(() => onChanged(details.entity.id))
+                  .then(onChanged)
                   .catch(() => onError("Die Szene konnte nicht verknüpft werden."))
               }
             >

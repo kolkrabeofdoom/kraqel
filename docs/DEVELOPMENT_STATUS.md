@@ -1,5 +1,16 @@
 # Entwicklungsstatus
 
+**Story-Bibel, visuelle Profile und Bildprompt-Entwürfe · 30. November 2026.** Nach einer
+verzögerten Speicherantwort aktualisiert die Story-Bibel die Liste und den aktuell ausgewählten
+Eintrag. Im Bedienlauf blieb beim Wechsel vom gespeicherten Ort zur Figur deren inzwischen
+bearbeitete Eigenschaft erhalten. Die Stilvorlagenspeicherung erhält ungespeicherte Profilfelder.
+Beim Speichern eines Bildprompt-Entwurfs sind Name und Text vorübergehend schreibgeschützt. Der
+lokale Textexport wird freigegeben, sobald der sichtbare Entwurf der bestätigten Fassung entspricht.
+Die Bedienläufe verwenden synthetische Daten und den lokalen E2E-Adapter.
+[Story-Bibel](../apps/desktop/e2e/story-bible.spec.ts) ·
+[Visuelle Profile](../apps/desktop/e2e/visual-profiles.spec.ts) ·
+[Bildprompt-Editor](../apps/desktop/e2e/prompt-builder.spec.ts)
+
 **Entwürfe im Studio · 30. November 2026.** Bei Szenenanlage, Text- und DOCX-Import behält eine
 zwischenzeitliche Eingabe oder Navigation Vorrang vor dem automatischen Öffnen der neuen Szene. Die
 neue Szene ist im Manuskriptbaum verfügbar. Die Dublettenübernahme der Story-Bibel setzt einen

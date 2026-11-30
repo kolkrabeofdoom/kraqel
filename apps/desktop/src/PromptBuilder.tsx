@@ -113,7 +113,7 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
 
   const compose = async (event: FormEvent) => {
     event.preventDefault();
-    if (!documentId || entityIds.length === 0) return;
+    if (busy || !documentId || entityIds.length === 0) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -131,6 +131,7 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
   };
 
   const save = async () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -145,8 +146,9 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
       setComposition(null);
       setName(saved.name);
       setPromptText(saved.promptText);
-      await refresh();
+      setDrafts((current) => [saved, ...current.filter(({ id }) => id !== saved.id)]);
       setNotice("Der Promptentwurf wurde lokal gespeichert.");
+      await refresh().catch(() => setError("Die Übersicht konnte nicht aktualisiert werden."));
     } catch {
       setError(
         "Der Entwurf konnte nicht gespeichert werden. Die Szene könnte inzwischen geändert worden sein.",
@@ -187,8 +189,12 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
     }
   };
 
+  const savedDraft = drafts.find((draft) => draft.id === draftId);
+  const matchesSaved =
+    savedDraft !== undefined && savedDraft.name === name && savedDraft.promptText === promptText;
+
   const exportDraft = async () => {
-    if (!draftId) return;
+    if (busy || !draftId || !matchesSaved) return;
     setBusy(true);
     setError(null);
     try {
@@ -244,6 +250,7 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
           <label>
             Szene
             <select
+              disabled={busy}
               value={documentId ?? ""}
               onChange={(event) => setDocumentId(event.target.value as EntityId)}
               required
@@ -258,7 +265,7 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
               ))}
             </select>
           </label>
-          <fieldset>
+          <fieldset disabled={busy}>
             <legend>Visuelle Profile</legend>
             {profiledEntities.length === 0 ? (
               <p className="empty-state">Lege zuerst mindestens ein visuelles Profil an.</p>
@@ -280,6 +287,7 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
           <label>
             Stilvorlage (optional)
             <select
+              disabled={busy}
               value={stylePresetId ?? ""}
               onChange={(event) =>
                 setStylePresetId((event.target.value || null) as EntityId | null)
@@ -303,18 +311,29 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
           <div className="panel-title-row">
             <h3 id="prompt-editor-heading">Editierbarer Entwurf</h3>
             {draftId || composition ? (
-              <button type="button" className="secondary compact" onClick={resetEditor}>
+              <button
+                type="button"
+                className="secondary compact"
+                disabled={busy}
+                onClick={resetEditor}
+              >
                 Leeren
               </button>
             ) : null}
           </div>
           <label>
             Name
-            <input maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />
+            <input
+              readOnly={busy}
+              maxLength={120}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
           </label>
           <label>
             Prompttext
             <textarea
+              readOnly={busy}
               rows={24}
               maxLength={200000}
               value={promptText}
@@ -323,6 +342,9 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
             />
           </label>
           <small>{promptText.length.toLocaleString("de-DE")} / 200.000 Zeichen</small>
+          {savedDraft && !matchesSaved && (
+            <p>Speichere die Änderungen am Entwurf vor dem Export.</p>
+          )}
           <div className="button-row">
             <button type="button" disabled={!canSave} onClick={() => void save()}>
               Lokal speichern
@@ -330,7 +352,7 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
             <button
               type="button"
               className="secondary"
-              disabled={busy || !draftId}
+              disabled={busy || !matchesSaved}
               onClick={() => void exportDraft()}
             >
               Als UTF-8-Text exportieren
