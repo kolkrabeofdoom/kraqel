@@ -59,6 +59,24 @@ test("Story-Bibel verbindet Suche, gerichtete Beziehung und Szenen-Rückverweis"
     "page",
   );
   await expect(page.getByRole("textbox", { name: "Text von Szene 1" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Story-Bibel", exact: true }).click();
+  await entityList.getByRole("button", { name: /Mara/ }).click();
+  const relations = page.getByRole("region", { name: "Beziehungen" });
+  await relations.getByRole("button", { name: "Entfernen", exact: true }).press("Enter");
+  await relations
+    .getByRole("button", { name: "Beziehung „bewacht“ zu „Archiv der Möwen“ entfernen" })
+    .press("Enter");
+  await expect(relations.getByRole("heading", { name: "Beziehungen" })).toBeFocused();
+  await expect(relations.getByText("bewacht", { exact: true })).toHaveCount(0);
+  await page
+    .locator(".entity-edit-form")
+    .getByRole("button", { name: "Löschen", exact: true })
+    .press("Enter");
+  await page.getByRole("button", { name: "„Mara“ samt Beziehungen löschen" }).press("Enter");
+  await expect(search).toBeFocused();
+  await expect(entityList.getByRole("button", { name: /Mara/ })).toHaveCount(0);
+  await expect(entityList.getByRole("button", { name: /Archiv der Möwen/ })).toBeVisible();
 });
 
 test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten Eintrag", async ({
@@ -120,8 +138,16 @@ test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten 
     "Rolle: „Navigatorin“ bleibt statt „Späherin“",
   );
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Dublette in „Mara“ zusammenführen" }).click();
+  const finalize = page.getByRole("button", {
+    name: "„Mara doppelt“ in „Mara“ übernehmen und Dublette löschen",
+  });
+  const cancel = page.getByRole("button", { name: "Abbrechen", exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.press("Escape");
+  await expect(entityList.getByRole("button", { name: /Mara doppelt/ })).toBeVisible();
+  await page.getByRole("button", { name: "Dublette in „Mara“ zusammenführen" }).press("Enter");
+  await finalize.press("Enter");
 
   await expect(page.getByRole("status")).toContainText(
     "„Mara doppelt“ wurde in „Mara“ zusammengeführt.",

@@ -312,6 +312,9 @@ Datenschutzziel bleibt unverändert.
        - [x] Vier bebilderte Exporte nach Löschung/Neustart per Tastatur erzeugen und rücklesen
        - [x] Abschließende Lösch-/Export-Hörprobe mit Nutzerbestätigung abnehmen (KQ-068)
        - [ ] Weitere allgemeine assistive F08-Randfälle ergänzen
+         - [x] Tastaturbedienung bei Löschentscheidungen und Dublettenübernahme, Erhalt des aktiven
+               Manuskriptentwurfs bei Abbruch und Speicherkonflikt.
+               [Bediennachweise](docs/testing/accessibility-acceptance.md#löschentscheidungen-im-studio)
        - [ ] WebView2-Netzbefund klären und Laufzeitgrenze ausdrücklich entscheiden; Q-01/Q-02 erst
              anhand neuer Evidenz freigeben (KQ-069 / #134)
        - [x] KQ-069: NetLog-Ursachendiagnose mit leerem Projektbestand und synthetischem

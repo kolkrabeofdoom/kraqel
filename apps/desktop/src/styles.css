@@ -429,6 +429,7 @@ button.icon-button {
 }
 
 .tree-node-actions button.compact,
+.tree-node-actions .delete-confirmation button,
 .tree-node-actions button.icon-button {
   padding: 0.25rem 0.4rem;
   font-size: 0.66rem;

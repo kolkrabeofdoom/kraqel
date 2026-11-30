@@ -30,6 +30,27 @@ Schaltflächengruppe verlässt, muss die Löschung beim nächsten Aufruf erneut 
 | Visuelles Profil | Auswahl des Story-Bibel-Eintrags | [Profile](../../apps/desktop/e2e/visual-profiles.spec.ts)            |
 | Stilvorlage      | Namensfeld der Stilvorlage       | [Stilvorlagen](../../apps/desktop/e2e/visual-profiles.spec.ts)       |
 
+### Manuskript, Planung und Bildprompt-Entwürfe
+
+Die folgenden sieben vorhandenen Edge-Bedienläufe wurden mit synthetischen Daten und lokalem
+E2E-Adapter geprüft.
+
+- [Manuskriptgliederung](../../apps/desktop/e2e/m1-editor.spec.ts): Beim Einleiten oder Abbrechen
+  einer Löschung bleibt die geöffnete Szene sichtbar. Erst die Bestätigung löst die Speicherprüfung
+  für eine betroffene aktive Szene aus. Ein Revisionskonflikt erhält den lokalen Entwurf. Nach
+  erfolgreicher Kapitel- oder Szenenlöschung ist die Gliederung per Tastatur erreichbar.
+- [Story-Bibel](../../apps/desktop/e2e/story-bible.spec.ts): Bei einer Dublette nennt die
+  Bestätigung Quelle und Ziel. Abbrechen erhält beide Einträge. Nach Übernahme sind Eigenschaften,
+  Beziehungen und Rückverweise am verbleibenden Eintrag geprüft. Nach Entfernen einer Beziehung
+  erhält deren Abschnitt den Fokus, nach Eintragslöschung die Suche.
+- [Plotboard](../../apps/desktop/e2e/plotboard.spec.ts) und
+  [Zeitebenen](../../apps/desktop/e2e/timelines.spec.ts): Handlungsstränge, einzelne Ereignisse und
+  ganze Zeitebenen erfordern eine Bestätigung. Bei der Zeitebene nennt der zweite Schritt die
+  mitgelöschten Ereignisse.
+- [Bildprompt-Entwürfe](../../apps/desktop/e2e/prompt-builder.spec.ts): Ein Zielwechsel hebt eine
+  vorgemerkte Löschung auf. Nach bestätigter Löschung bleibt ein anderer geöffneter Entwurf
+  erhalten.
+
 ## Fokus bei Rollenwahl, Import und Export
 
 Die Bedienläufe vom 27. November 2026 verwenden synthetische Projekte und den lokalen

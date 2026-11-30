@@ -52,6 +52,18 @@ test("Timelines verbinden relative und absolute Zeit mit Szene und Entität", as
   await expect(page.locator(".event-list")).toContainText("2042-05-17");
 
   await page.getByRole("button", { name: /Erzählzeit/ }).click();
+  const deleteEvent = page.getByRole("button", { name: "Der Brief trifft ein löschen" });
+  await deleteEvent.press("Enter");
+  await page.getByRole("button", { name: "Ereignis löschen", exact: true }).press("Enter");
+  await expect(deleteEvent).toHaveCount(0);
+  await expect(page.getByLabel("Ereignis", { exact: true })).toBeFocused();
+
+  await page.getByRole("button", { name: /Kalenderzeit/ }).click();
+  await expect(page.locator(".event-list")).toContainText("Der große Dienstag");
+  await page.getByRole("button", { name: "Zeitebene löschen", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Zeitebene samt Ereignissen löschen" }).press("Enter");
+  await expect(page.getByRole("button", { name: /Kalenderzeit/ })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Zeitebene" })).toBeFocused();
   const sceneLink = page
     .locator(".event-list > li")
     .filter({ hasText: "Die Antwort fliegt los" })

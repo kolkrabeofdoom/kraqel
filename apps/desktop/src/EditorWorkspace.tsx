@@ -1,3 +1,4 @@
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { DocumentNode, EntityId } from "@kraqel/domain";
@@ -102,6 +103,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [view, setView] = useState<WorkspaceView>("manuscript");
   const [docxChapter, setDocxChapter] = useState<EntityId | null>(null);
   const [importing, setImporting] = useState(false);
+  const outlineHeading = useRef<HTMLHeadingElement>(null);
+  const [deleting, setDeleting] = useState(false);
   const docxHeading = useRef<HTMLHeadingElement>(null);
   const pendingSave = useRef<(() => Promise<boolean>) | null>(null);
   const mayLeave = async () => {
@@ -270,15 +273,14 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     }
   };
 
-  const prepareDelete = (ids: readonly EntityId[]) => {
-    if (activeId && ids.includes(activeId)) {
-      setActiveId(null);
-      setStored(null);
-    }
-  };
-
   const deleteNode = async (node: DocumentNode, childIds: readonly EntityId[]) => {
+    if (deleting) return;
+    const trigger = document.activeElement;
+    const affectsActive =
+      activeId !== null && (activeId === node.id || childIds.includes(activeId));
+    setDeleting(true);
     try {
+      if (affectsActive && !(await mayLeave())) return;
       const deletedIds = await deleteDocument({
         projectId: workspace.project.id,
         documentId: node.id,
@@ -291,17 +293,16 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         ...current,
         documents: current.documents.filter(({ id }) => !deleted.has(id)),
       }));
-      if (activeId && deleted.has(activeId)) {
-        setActiveId(null);
-        setStored(null);
-      }
+      setActiveId((current) => (current && deleted.has(current) ? null : current));
+      setStored((current) => (current && deleted.has(current.node.id) ? null : current));
       setError(null);
-      return true;
+      if (document.activeElement === trigger) outlineHeading.current?.focus();
     } catch {
       setError(
         "Das Dokument konnte nicht gelöscht werden. Inhalt oder Kindliste könnten neuer sein.",
       );
-      return false;
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -368,7 +369,9 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         <div className="workspace-grid">
           <aside className="document-sidebar" aria-label="Kapitel und Szenen">
             <div className="sidebar-heading">
-              <h2>Manuskript</h2>
+              <h2 ref={outlineHeading} tabIndex={-1}>
+                Manuskript
+              </h2>
               <button type="button" className="compact" onClick={() => void addChapter()}>
                 + Kapitel
               </button>
@@ -392,14 +395,14 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   canMoveDown={index < tree.length - 1}
                   onMove={moveNode}
                   onRename={renameNode}
-                  onPrepareDelete={prepareDelete}
+                  deleting={deleting}
                   onDelete={deleteNode}
                 />
               ))}
             </div>
           </aside>
 
-          <section className="editor-panel">
+          <section className="editor-panel" inert={deleting}>
             {docxChapter ? (
               <section aria-labelledby="docx-import-heading" className="docx-import-notice">
                 <h2 id="docx-import-heading" ref={docxHeading} tabIndex={-1}>
@@ -423,7 +426,11 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 </button>
               </section>
             ) : null}
-            {error ? <p className="error-banner">{error}</p> : null}
+            {error ? (
+              <p className="error-banner" role="alert">
+                {error}
+              </p>
+            ) : null}
             {loading ? <p className="empty-editor">Szene wird geladen …</p> : null}
             {!loading && stored ? (
               <RichTextEditor
@@ -523,7 +530,7 @@ function ChapterTree({
   canMoveDown,
   onMove,
   onRename,
-  onPrepareDelete,
+  deleting,
   onDelete,
 }: {
   readonly chapter: DocumentTreeNode;
@@ -537,31 +544,19 @@ function ChapterTree({
   readonly canMoveDown: boolean;
   readonly onMove: (node: DocumentNode, delta: -1 | 1) => Promise<void>;
   readonly onRename: (node: DocumentNode, title: string) => Promise<boolean>;
-  readonly onPrepareDelete: (ids: readonly EntityId[]) => void;
-  readonly onDelete: (node: DocumentNode, childIds: readonly EntityId[]) => Promise<boolean>;
+  readonly deleting: boolean;
+  readonly onDelete: (node: DocumentNode, childIds: readonly EntityId[]) => Promise<void>;
 }) {
   const [editingId, setEditingId] = useState<EntityId | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
-  const [deleteArmedId, setDeleteArmedId] = useState<EntityId | null>(null);
 
   const startRename = (node: DocumentNode) => {
-    setDeleteArmedId(null);
     setEditingId(node.id);
     setDraftTitle(node.title);
   };
 
   const submitRename = async (node: DocumentNode) => {
     if (await onRename(node, draftTitle)) setEditingId(null);
-  };
-
-  const requestDelete = async (node: DocumentNode, childIds: readonly EntityId[]) => {
-    if (deleteArmedId !== node.id) {
-      setEditingId(null);
-      setDeleteArmedId(node.id);
-      onPrepareDelete([node.id, ...childIds]);
-      return;
-    }
-    if (await onDelete(node, childIds)) setDeleteArmedId(null);
   };
 
   return (
@@ -571,7 +566,8 @@ function ChapterTree({
           node={chapter}
           editing={editingId === chapter.id}
           draftTitle={draftTitle}
-          deleteArmed={deleteArmedId === chapter.id}
+          deleting={deleting}
+          deleteScope={chapter.children.map(({ id }) => id).join(",")}
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
           onDraftTitle={setDraftTitle}
@@ -580,7 +576,7 @@ function ChapterTree({
           onStartRename={() => startRename(chapter)}
           onMove={(delta) => void onMove(chapter, delta)}
           onDelete={() =>
-            void requestDelete(
+            onDelete(
               chapter,
               chapter.children.map(({ id }) => id),
             )
@@ -625,7 +621,7 @@ function ChapterTree({
               node={scene}
               editing={editingId === scene.id}
               draftTitle={draftTitle}
-              deleteArmed={deleteArmedId === scene.id}
+              deleting={deleting}
               canMoveUp={index > 0}
               canMoveDown={index < chapter.children.length - 1}
               selected={activeId === scene.id}
@@ -635,7 +631,7 @@ function ChapterTree({
               onSubmitRename={() => void submitRename(scene)}
               onStartRename={() => startRename(scene)}
               onMove={(delta) => void onMove(scene, delta)}
-              onDelete={() => void requestDelete(scene, [])}
+              onDelete={() => onDelete(scene, [])}
             />
           </div>
         ))}
@@ -648,7 +644,8 @@ function TreeNodeLabel({
   node,
   editing,
   draftTitle,
-  deleteArmed,
+  deleting,
+  deleteScope,
   canMoveUp,
   canMoveDown,
   selected = false,
@@ -663,7 +660,8 @@ function TreeNodeLabel({
   readonly node: DocumentNode;
   readonly editing: boolean;
   readonly draftTitle: string;
-  readonly deleteArmed: boolean;
+  readonly deleting: boolean;
+  readonly deleteScope?: string;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly selected?: boolean;
@@ -673,7 +671,7 @@ function TreeNodeLabel({
   readonly onSubmitRename: () => void;
   readonly onStartRename: () => void;
   readonly onMove: (delta: -1 | 1) => void;
-  readonly onDelete: () => void;
+  readonly onDelete: () => Promise<void>;
 }) {
   if (editing) {
     return (
@@ -738,13 +736,13 @@ function TreeNodeLabel({
         <button type="button" className="compact secondary" onClick={onStartRename}>
           Umbenennen
         </button>
-        <button
-          type="button"
-          className={deleteArmed ? "compact danger" : "compact secondary"}
-          onClick={onDelete}
-        >
-          {deleteArmed ? "Löschen bestätigen" : "Löschen"}
-        </button>
+        <DeleteConfirmation
+          key={JSON.stringify([node.id, node.title, node.revision, deleteScope])}
+          label="Löschen"
+          confirmLabel="Löschen bestätigen"
+          busy={deleting}
+          onConfirm={onDelete}
+        />
       </div>
     </div>
   );

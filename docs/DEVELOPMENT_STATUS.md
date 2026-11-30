@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Manuskript und Planung · 30. November 2026.** Ein Löschversuch im Manuskriptbaum schließt die
+aktive Szene erst nach bestätigter Löschung. Ein ungelöster Autosave-Konflikt erhält den lokalen
+Entwurf. Story-Bibel, Dublettenzusammenführung, Plotboard, Zeitebenen und gespeicherte
+Bildprompt-Entwürfe verwenden ebenfalls eine abbrechbare Bestätigung.
+[Bediennachweise und Prüfumfang](testing/accessibility-acceptance.md#manuskript-planung-und-bildprompt-entwürfe)
+
 **Löschen im Studio · 30. November 2026.** Bei Projekten, Bildern, visuellen Profilen und
 Stilvorlagen erhält zunächst „Abbrechen“ den Fokus. Escape oder Abbrechen führt zum Auslöser zurück.
 Nach bestätigter Löschung ist die nächste passende Stelle per Tastatur erreichbar.

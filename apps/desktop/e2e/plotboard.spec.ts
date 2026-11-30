@@ -22,7 +22,9 @@ test("Plotboard verbindet Metadaten, Reihenfolge und Manuskript-Rücksprung", as
   await page.getByRole("button", { name: "+ Strang" }).click();
   await expect(page.getByLabel("Handlungsstränge")).toContainText("Die verschwundene Teekanne");
 
-  const secondCard = page.locator(".plot-card").filter({ hasText: "Szene 2" });
+  const secondCard = page
+    .locator(".plot-card")
+    .filter({ has: page.getByRole("button", { name: "Szene 2", exact: true }) });
   await secondCard.getByLabel("Status").selectOption("draft");
   await secondCard
     .getByLabel("Handlungsstrang")
@@ -35,6 +37,19 @@ test("Plotboard verbindet Metadaten, Reihenfolge und Manuskript-Rücksprung", as
   await secondCard.getByRole("button", { name: "Nach links" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator(".plot-card h3 button")).toHaveText(["Szene 2", "Szene 1"]);
+
+  const deleteLine = page.getByRole("button", { name: "Die verschwundene Teekanne löschen" });
+  await deleteLine.press("Enter");
+  await page.getByRole("button", { name: "Abbrechen", exact: true }).press("Escape");
+  await expect(deleteLine).toBeFocused();
+  await expect(secondCard.getByLabel("Handlungsstrang")).not.toHaveValue("");
+  await deleteLine.press("Enter");
+  await page
+    .getByRole("button", { name: "Die verschwundene Teekanne endgültig löschen" })
+    .press("Enter");
+  await expect(deleteLine).toHaveCount(0);
+  await expect(secondCard.getByLabel("Handlungsstrang")).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Handlungsstrang" })).toBeFocused();
 
   await page.locator(".plot-card").first().getByRole("button", { name: "Szene 2" }).click();
   await expect(page.getByRole("button", { name: "Manuskript" })).toHaveAttribute(

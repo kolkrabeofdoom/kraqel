@@ -122,6 +122,13 @@ test("Drehbuchrollen bleiben nach Autosave und Wiederöffnen über die Tastatur 
   await expect(editor.locator("[data-kraqel-role=transition]")).toHaveText(
     "Schwarzblende im Archiv.",
   );
+  const activeScene = page.locator('.scene-row[aria-selected="true"]');
+  await activeScene.getByRole("button", { name: "Löschen", exact: true }).press("Enter");
+  await activeScene.getByRole("button", { name: "Löschen bestätigen", exact: true }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Der Entwurf bleibt im Editor geöffnet");
+  await expect(editor.locator("[data-kraqel-role=transition]")).toHaveText(
+    "Schwarzblende im Archiv.",
+  );
   await other.getByRole("button", { name: "Projektübersicht" }).click();
   await reopen.click();
   await expect(otherEditor.locator("[data-kraqel-role=action]").last()).toHaveText(storedText);
@@ -173,15 +180,33 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
   await expect(secondChapter.locator(".scene-button")).toHaveText(["Szene 2", "Zwischenspiel"]);
 
   const sceneToDelete = secondChapter.locator(".scene-row").filter({ hasText: "Szene 2" });
-  await sceneToDelete.getByRole("button", { name: "Löschen", exact: true }).click();
-  await expect(
-    sceneToDelete.getByRole("button", { name: "Löschen bestätigen", exact: true }),
-  ).toBeVisible();
-  await sceneToDelete.getByRole("button", { name: "Löschen bestätigen", exact: true }).click();
+  const remove = sceneToDelete.getByRole("button", { name: "Löschen", exact: true });
+  const activeEditor = page.getByRole("textbox", { name: "Text von Szene 2" });
+  await remove.press("Enter");
+  const cancel = sceneToDelete.getByRole("button", { name: "Abbrechen", exact: true });
+  await expect(cancel).toBeFocused();
+  await expect(activeEditor).toBeVisible();
+  await cancel.press("Escape");
+  await expect(remove).toBeFocused();
+  await expect(activeEditor).toBeVisible();
+  await remove.press("Enter");
+  await sceneToDelete
+    .getByRole("button", { name: "Löschen bestätigen", exact: true })
+    .press("Enter");
+  await expect(page.getByRole("heading", { name: "Manuskript", exact: true })).toBeFocused();
   await expect(secondChapter.getByRole("button", { name: "Szene 2", exact: true })).toHaveCount(0);
-  await expect(
-    secondChapter.getByRole("button", { name: "Zwischenspiel", exact: true }),
-  ).toBeVisible();
+  await secondChapter.getByRole("button", { name: "Zwischenspiel", exact: true }).click();
+  const remainingEditor = page.getByRole("textbox", { name: "Text von Zwischenspiel" });
+  await expect(remainingEditor).toBeVisible();
+  const chapterActions = secondChapter.locator(".chapter-row");
+  await chapterActions.getByRole("button", { name: "Löschen", exact: true }).press("Enter");
+  await expect(remainingEditor).toBeVisible();
+  await chapterActions
+    .getByRole("button", { name: "Löschen bestätigen", exact: true })
+    .press("Enter");
+  await expect(secondChapter).toHaveCount(0);
+  await expect(remainingEditor).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Manuskript", exact: true })).toBeFocused();
 });
 
 test("Textimport ergänzt eine editierbare Szene und behandelt Abbruch neutral", async ({

@@ -7,7 +7,8 @@ import type {
   TimelineDetails,
   TimelineMode,
 } from "@kraqel/domain";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import {
   createTimeline,
   createTimelineEvent,
@@ -41,6 +42,9 @@ export function Timelines({
   const [timeValue, setTimeValue] = useState("");
   const [linkEntityId, setLinkEntityId] = useState<EntityId | "">("");
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
   const refreshTimelines = async (preferred: EntityId | null = selectedId) => {
     const result = await listTimelines(projectId);
     setTimelines(result);
@@ -136,6 +140,7 @@ export function Timelines({
         <form className="inline-form" onSubmit={(event) => void addTimeline(event)}>
           <label htmlFor="timeline-name">Zeitebene</label>
           <input
+            ref={nameInput}
             id="timeline-name"
             value={name}
             required
@@ -156,7 +161,11 @@ export function Timelines({
           </button>
         </form>
       </header>
-      {error ? <p className="error-banner">{error}</p> : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
       <div className="timeline-layout">
         <aside className="timeline-list" aria-label="Zeitebenen">
           <ul>
@@ -175,7 +184,7 @@ export function Timelines({
           </ul>
         </aside>
         <div className="timeline-detail">
-          {details ? (
+          {details && details.timeline.id === selectedId ? (
             <>
               <div className="section-heading">
                 <div>
@@ -184,22 +193,37 @@ export function Timelines({
                   </span>
                   <h3>{details.timeline.name}</h3>
                 </div>
-                <button
-                  type="button"
-                  className="danger secondary"
-                  onClick={() =>
-                    void deleteTimeline(projectId, details.timeline.id).then(() => {
-                      setDetails(null);
-                      return refreshTimelines(null);
-                    })
-                  }
-                >
-                  Zeitebene löschen
-                </button>
+                <DeleteConfirmation
+                  key={details.timeline.id}
+                  label="Zeitebene löschen"
+                  confirmLabel="Zeitebene samt Ereignissen löschen"
+                  busy={deleting}
+                  onConfirm={async () => {
+                    const trigger = document.activeElement;
+                    const removed = details.timeline.id;
+                    setError(null);
+                    setDeleting(true);
+                    try {
+                      await deleteTimeline(projectId, removed);
+                      setTimelines((current) => current.filter(({ id }) => id !== removed));
+                      setSelectedId((current) =>
+                        current === removed
+                          ? (timelines.find(({ id }) => id !== removed)?.id ?? null)
+                          : current,
+                      );
+                      if (document.activeElement === trigger) nameInput.current?.focus();
+                    } catch {
+                      setError("Die Zeitebene konnte nicht gelöscht werden.");
+                    } finally {
+                      setDeleting(false);
+                    }
+                  }}
+                />
               </div>
               <form className="inline-form event-form" onSubmit={(event) => void addEvent(event)}>
                 <label htmlFor="event-title">Ereignis</label>
                 <input
+                  ref={titleInput}
                   id="event-title"
                   value={eventTitle}
                   required
@@ -235,15 +259,33 @@ export function Timelines({
                         )}
                         <h4>{item.title}</h4>
                       </div>
-                      <button
-                        type="button"
-                        className="secondary compact"
-                        onClick={() =>
-                          void deleteTimelineEvent(projectId, item.id).then(refreshDetails)
-                        }
-                      >
-                        Löschen
-                      </button>
+                      <DeleteConfirmation
+                        label="Löschen"
+                        ariaLabel={`${item.title} löschen`}
+                        confirmLabel="Ereignis löschen"
+                        busy={deleting}
+                        onConfirm={async () => {
+                          const trigger = document.activeElement;
+                          setError(null);
+                          setDeleting(true);
+                          try {
+                            await deleteTimelineEvent(projectId, item.id);
+                            setDetails((current) =>
+                              current && current.timeline.id === item.timelineId
+                                ? {
+                                    ...current,
+                                    events: current.events.filter(({ id }) => id !== item.id),
+                                  }
+                                : current,
+                            );
+                            if (document.activeElement === trigger) titleInput.current?.focus();
+                          } catch {
+                            setError("Das Ereignis konnte nicht gelöscht werden.");
+                          } finally {
+                            setDeleting(false);
+                          }
+                        }}
+                      />
                     </div>
                     <div className="event-links">
                       {item.documentIds.map((id) => (

@@ -1,3 +1,4 @@
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import type {
   DocumentNode,
   EntityId,
@@ -6,7 +7,7 @@ import type {
   StoryEntity,
   StoryEntityDetails,
 } from "@kraqel/domain";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   createStoryEntity,
   createStoryRelation,
@@ -40,6 +41,7 @@ export function StoryBible({
   activeDocumentId,
   onSelectDocument,
 }: StoryBibleProps) {
+  const search = useRef<HTMLInputElement>(null);
   const [entities, setEntities] = useState<readonly StoryEntity[]>([]);
   const [allEntities, setAllEntities] = useState<readonly StoryEntity[]>([]);
   const [query, setQuery] = useState("");
@@ -121,12 +123,17 @@ export function StoryBible({
         <CreateEntityForm projectId={projectId} onCreated={handleCreated} onError={setError} />
       </header>
 
-      {error ? <p className="error-banner">{error}</p> : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="story-bible-grid">
         <aside className="entity-browser" aria-label="Story-Bibel durchsuchen">
           <label htmlFor="entity-search">Suche</label>
           <input
+            ref={search}
             id="entity-search"
             type="search"
             value={query}
@@ -179,9 +186,17 @@ export function StoryBible({
                 await refreshList(entityId);
                 setDetails(await loadStoryEntity(projectId, entityId));
               }}
-              onDeleted={async () => {
-                setDetails(null);
-                await refreshList(null);
+              onDeleted={(returnFocus) => {
+                const removed = details.entity.id;
+                setEntities((current) => current.filter((entity) => entity.id !== removed));
+                setAllEntities((current) => current.filter((entity) => entity.id !== removed));
+                setSelectedId((current) =>
+                  current === removed
+                    ? (entities.find((entity) => entity.id !== removed)?.id ?? null)
+                    : current,
+                );
+                setDetails((current) => (current?.entity.id === removed ? null : current));
+                if (returnFocus) search.current?.focus();
               }}
               onError={setError}
             />
@@ -262,9 +277,12 @@ function EntityEditor({
   readonly activeDocumentId: EntityId | null;
   readonly onSelectDocument: (id: EntityId) => void;
   readonly onChanged: (entityId: EntityId) => Promise<void>;
-  readonly onDeleted: () => Promise<void>;
+  readonly onDeleted: (returnFocus: boolean) => void;
   readonly onError: (message: string) => void;
 }) {
+  const nameField = useRef<HTMLInputElement>(null);
+  const relationsHeading = useRef<HTMLHeadingElement>(null);
+  const [busy, setBusy] = useState(false);
   const [name, setName] = useState(details.entity.name);
   const [kind, setKind] = useState(details.entity.kind);
   const [properties, setProperties] = useState<readonly PropertyDraft[]>(() =>
@@ -346,14 +364,9 @@ function EntityEditor({
   };
 
   const mergeDuplicate = async () => {
-    if (!mergeSource) return;
-    if (
-      !window.confirm(
-        `„${mergeSource.name}“ wird in „${details.entity.name}“ zusammengeführt und danach gelöscht. Alle Referenzen wandern zum geöffneten Eintrag. Fortfahren?`,
-      )
-    ) {
-      return;
-    }
+    if (!mergeSource || busy) return;
+    const trigger = document.activeElement;
+    setBusy(true);
     setMergeStatus("Einträge werden zusammengeführt …");
     try {
       const merged = await mergeStoryEntities(
@@ -370,10 +383,17 @@ function EntityEditor({
       setNextPropertyId(mergedProperties.length);
       setMergeSourceId("");
       setMergeStatus(`„${mergeSource.name}“ wurde in „${details.entity.name}“ zusammengeführt.`);
-      await onChanged(details.entity.id);
+      if (document.activeElement === trigger) nameField.current?.focus();
+      await onChanged(details.entity.id).catch(() =>
+        onError(
+          "Die Einträge wurden zusammengeführt. Die Ansicht konnte nicht aktualisiert werden.",
+        ),
+      );
     } catch {
       setMergeStatus(null);
       onError("Die Einträge konnten nicht zusammengeführt werden. Es wurden keine Daten geändert.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -385,18 +405,23 @@ function EntityEditor({
             <span className="eyebrow">{kindLabel(details.entity.kind)}</span>
             <h3>{details.entity.name}</h3>
           </div>
-          <button
-            type="button"
-            className="danger secondary"
-            onClick={() => {
-              if (!window.confirm(`„${details.entity.name}“ samt Beziehungen löschen?`)) return;
-              void deleteStoryEntity(details.entity.projectId, details.entity.id)
-                .then(onDeleted)
-                .catch(() => onError("Der Story-Bibel-Eintrag konnte nicht gelöscht werden."));
+          <DeleteConfirmation
+            label="Löschen"
+            confirmLabel={`„${details.entity.name}“ samt Beziehungen löschen`}
+            busy={busy}
+            onConfirm={async () => {
+              const trigger = document.activeElement;
+              setBusy(true);
+              try {
+                await deleteStoryEntity(details.entity.projectId, details.entity.id);
+                onDeleted(document.activeElement === trigger);
+              } catch {
+                onError("Der Story-Bibel-Eintrag konnte nicht gelöscht werden.");
+              } finally {
+                setBusy(false);
+              }
             }}
-          >
-            Löschen
-          </button>
+          />
         </div>
         <div className="form-row">
           <label htmlFor="edit-entity-kind">Art</label>
@@ -413,6 +438,7 @@ function EntityEditor({
           </select>
           <label htmlFor="edit-entity-name">Name</label>
           <input
+            ref={nameField}
             id="edit-entity-name"
             value={name}
             maxLength={240}
@@ -526,9 +552,15 @@ function EntityEditor({
                 ) : null}
               </div>
             ) : null}
-            <button type="button" className="secondary" onClick={() => void mergeDuplicate()}>
-              Dublette in „{details.entity.name}“ zusammenführen
-            </button>
+            {mergeSource && (
+              <DeleteConfirmation
+                key={mergeSource.id}
+                label={`Dublette in „${details.entity.name}“ zusammenführen`}
+                confirmLabel={`„${mergeSource.name}“ in „${details.entity.name}“ übernehmen und Dublette löschen`}
+                busy={busy}
+                onConfirm={mergeDuplicate}
+              />
+            )}
           </div>
         ) : (
           <p className="muted">Kein weiterer Eintrag derselben Art ist vorhanden.</p>
@@ -539,7 +571,9 @@ function EntityEditor({
       </section>
 
       <section className="detail-section" aria-labelledby="relations-title">
-        <h4 id="relations-title">Beziehungen</h4>
+        <h4 id="relations-title" ref={relationsHeading} tabIndex={-1}>
+          Beziehungen
+        </h4>
         <ul className="relation-list">
           {details.outgoingRelations.map((relation) => (
             <li key={relation.id}>
@@ -547,17 +581,28 @@ function EntityEditor({
                 <small>Ausgehend:</small> {details.entity.name} → <strong>{relation.kind}</strong> →{" "}
                 {entityName(entities, relation.targetEntityId)}
               </span>
-              <button
-                type="button"
-                className="secondary compact"
-                onClick={() =>
-                  void deleteStoryRelation(details.entity.projectId, relation.id)
-                    .then(() => onChanged(details.entity.id))
-                    .catch(() => onError("Die Beziehung konnte nicht gelöscht werden."))
-                }
-              >
-                Entfernen
-              </button>
+              <DeleteConfirmation
+                label="Entfernen"
+                confirmLabel={`Beziehung „${relation.kind}“ zu „${entityName(entities, relation.targetEntityId)}“ entfernen`}
+                busy={busy}
+                onConfirm={async () => {
+                  const trigger = document.activeElement;
+                  setBusy(true);
+                  try {
+                    await deleteStoryRelation(details.entity.projectId, relation.id);
+                    if (document.activeElement === trigger) relationsHeading.current?.focus();
+                    await onChanged(details.entity.id).catch(() =>
+                      onError(
+                        "Die Beziehung wurde entfernt. Die Ansicht konnte nicht aktualisiert werden.",
+                      ),
+                    );
+                  } catch {
+                    onError("Die Beziehung konnte nicht gelöscht werden.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
             </li>
           ))}
           {details.incomingRelations.map((relation) => (

@@ -66,4 +66,27 @@ test("Bildprompt-Builder speichert und exportiert einen lokalen, editierbaren En
   await page.getByRole("button", { name: "Als UTF-8-Text exportieren" }).click();
   await expect(page.getByRole("status")).toContainText(/UTF-8-Export fertig: bildprompt-.+\.txt/);
   await expect(page.getByRole("status")).toContainText(/\([1-9][0-9]* Bytes\)/);
+
+  await page.getByRole("button", { name: "Prompt zusammensetzen" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Zweite Fassung");
+  await page.getByRole("button", { name: "Lokal speichern" }).click();
+  const otherDraft = page
+    .locator(".prompt-draft-list article")
+    .filter({ hasText: "Zweite Fassung" });
+  await expect(otherDraft).toBeVisible();
+  const remove = savedDraft.getByRole("button", { name: "Löschen", exact: true });
+  await remove.press("Enter");
+  const cancel = savedDraft.getByRole("button", { name: "Abbrechen" });
+  await expect(cancel).toBeFocused();
+  await cancel.press("Escape");
+  await expect(remove).toBeFocused();
+
+  await remove.press("Enter");
+  await otherDraft.getByRole("button", { name: "Bearbeiten" }).click();
+  await expect(remove).toBeVisible();
+  await remove.press("Enter");
+  await savedDraft.getByRole("button", { name: "Wirklich löschen" }).press("Enter");
+  await expect(savedDraft).toHaveCount(0);
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Zweite Fassung");
+  await expect(page.getByRole("heading", { name: "Gespeicherte Entwürfe" })).toBeFocused();
 });

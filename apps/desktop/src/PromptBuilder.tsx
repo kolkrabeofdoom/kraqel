@@ -8,7 +8,8 @@ import type {
   StylePreset,
   VisualProfile,
 } from "@kraqel/domain";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import {
   composeImagePrompt,
   createImagePromptDraft,
@@ -45,7 +46,7 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<EntityId | null>(null);
+  const draftsHeading = useRef<HTMLHeadingElement>(null);
 
   const refresh = useCallback(async () => {
     const [nextEntities, nextProfiles, nextPresets, nextDrafts] = await Promise.all([
@@ -122,7 +123,6 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
       setDraftId(null);
       setName(`Bildprompt: ${next.documentTitle}`);
       setPromptText(next.promptText);
-      setPendingDelete(null);
     } catch {
       setError("Der Prompt konnte nicht zusammengesetzt werden. Prüfe Szene, Profile und Stil.");
     } finally {
@@ -166,20 +166,20 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
     setStylePresetId(draft.stylePresetId);
     setError(null);
     setNotice(null);
-    setPendingDelete(null);
   };
 
   const removeDraft = async (draft: ImagePromptDraft) => {
-    if (pendingDelete !== draft.id) {
-      setPendingDelete(draft.id);
-      return;
-    }
+    if (busy) return;
+    const trigger = document.activeElement;
     setBusy(true);
+    setError(null);
+    setNotice(null);
     try {
       await deleteImagePromptDraft(projectId, draft.id);
+      setDrafts((current) => current.filter(({ id }) => id !== draft.id));
       if (draftId === draft.id) resetEditor();
-      await refresh();
-      setPendingDelete(null);
+      setNotice("Der Promptentwurf wurde gelöscht.");
+      if (document.activeElement === trigger) draftsHeading.current?.focus();
     } catch {
       setError("Der Promptentwurf konnte nicht gelöscht werden.");
     } finally {
@@ -208,7 +208,6 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
     setComposition(null);
     setName("");
     setPromptText("");
-    setPendingDelete(null);
   };
 
   const canSave =
@@ -341,7 +340,9 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
       </div>
 
       <section className="panel-stack" aria-labelledby="saved-prompts-heading">
-        <h3 id="saved-prompts-heading">Gespeicherte Entwürfe</h3>
+        <h3 id="saved-prompts-heading" ref={draftsHeading} tabIndex={-1}>
+          Gespeicherte Entwürfe
+        </h3>
         {drafts.length === 0 ? (
           <p className="empty-state">Noch keine lokalen Promptentwürfe.</p>
         ) : (
@@ -359,18 +360,17 @@ export function PromptBuilder({ projectId, documents, activeDocumentId }: Prompt
                   <button
                     type="button"
                     className="secondary compact"
+                    disabled={busy}
                     onClick={() => editDraft(draft)}
                   >
                     Bearbeiten
                   </button>
-                  <button
-                    type="button"
-                    className="danger compact"
-                    disabled={busy}
-                    onClick={() => void removeDraft(draft)}
-                  >
-                    {pendingDelete === draft.id ? "Wirklich löschen" : "Löschen"}
-                  </button>
+                  <DeleteConfirmation
+                    label="Löschen"
+                    confirmLabel="Wirklich löschen"
+                    busy={busy}
+                    onConfirm={() => removeDraft(draft)}
+                  />
                 </div>
               </article>
             ))}

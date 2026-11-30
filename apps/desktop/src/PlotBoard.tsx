@@ -5,7 +5,8 @@ import type {
   ProjectId,
   StoryEntity,
 } from "@kraqel/domain";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import {
   createStoryline,
   deleteStoryline,
@@ -28,6 +29,8 @@ export function PlotBoard({
   const [color, setColor] = useState("#0c7772");
   const [dragging, setDragging] = useState<EntityId | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
   const refresh = async () => setBoard(await getPlotBoard(projectId));
 
   useEffect(() => {
@@ -88,6 +91,7 @@ export function PlotBoard({
         <form className="inline-form" onSubmit={(event) => void addStoryline(event)}>
           <label htmlFor="storyline-name">Handlungsstrang</label>
           <input
+            ref={nameInput}
             id="storyline-name"
             value={name}
             maxLength={120}
@@ -106,7 +110,11 @@ export function PlotBoard({
           </button>
         </form>
       </header>
-      {error ? <p className="error-banner">{error}</p> : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
       {board ? (
         <>
           <ul className="storyline-legend" aria-label="Handlungsstränge">
@@ -114,18 +122,36 @@ export function PlotBoard({
               <li key={line.id}>
                 <span className="color-dot" style={{ background: line.color }} />
                 {line.name}
-                <button
-                  type="button"
-                  className="secondary compact"
-                  aria-label={`${line.name} löschen`}
-                  onClick={() =>
-                    void deleteStoryline(projectId, line.id)
-                      .then(refresh)
-                      .catch(() => setError("Der Handlungsstrang konnte nicht gelöscht werden."))
-                  }
-                >
-                  ×
-                </button>
+                <DeleteConfirmation
+                  label="Löschen"
+                  ariaLabel={`${line.name} löschen`}
+                  confirmLabel="Strang löschen"
+                  confirmAriaLabel={`${line.name} endgültig löschen`}
+                  busy={deleting}
+                  onConfirm={async () => {
+                    const trigger = document.activeElement;
+                    setError(null);
+                    setDeleting(true);
+                    try {
+                      await deleteStoryline(projectId, line.id);
+                      setBoard(
+                        (current) =>
+                          current && {
+                            ...current,
+                            storylines: current.storylines.filter(({ id }) => id !== line.id),
+                            cards: current.cards.map((card) =>
+                              card.storylineId === line.id ? { ...card, storylineId: null } : card,
+                            ),
+                          },
+                      );
+                      if (document.activeElement === trigger) nameInput.current?.focus();
+                    } catch {
+                      setError("Der Handlungsstrang konnte nicht gelöscht werden.");
+                    } finally {
+                      setDeleting(false);
+                    }
+                  }}
+                />
               </li>
             ))}
           </ul>
