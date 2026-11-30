@@ -357,6 +357,22 @@ export async function saveDocument(
   return response.data.revision;
 }
 
+export async function saveSceneDraftCopy(
+  projectId: ProjectId,
+  documentId: EntityId,
+  expectedRevision: number,
+  copyId: EntityId,
+  content: EditorDocument,
+): Promise<StoredDocument> {
+  const payload = { projectId, documentId, expectedRevision, copyId, content };
+  const response = await callCommand<typeof payload, StoredDocument>(
+    "save_scene_draft_copy",
+    payload,
+    2,
+  );
+  return response.data;
+}
+
 export async function renameDocument(input: RenameDocumentInput): Promise<DocumentNode> {
   return (await callCommand<RenameDocumentInput, DocumentNode>("rename_document", input)).data;
 }

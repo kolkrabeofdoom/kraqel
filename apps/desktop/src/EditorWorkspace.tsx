@@ -1,7 +1,7 @@
 import { DeleteConfirmation } from "./DeleteConfirmation";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import type { DocumentNode, EntityId } from "@kraqel/domain";
+import { parseEntityId, type DocumentNode, type EntityId } from "@kraqel/domain";
 import {
   AutosaveController,
   editorDocumentVersion,
@@ -22,6 +22,7 @@ import {
   renameDocument,
   reorderDocuments,
   saveDocument,
+  saveSceneDraftCopy,
   type StoredDocument,
   type Workspace,
 } from "./commands";
@@ -472,6 +473,16 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 key={stored.node.id}
                 projectId={workspace.project.id}
                 stored={stored}
+                onDraftCopied={(copy) => {
+                  setWorkspace((current) => ({
+                    ...current,
+                    documents: [...current.documents, copy.node],
+                  }));
+                  setError(null);
+                  setDocxChapter(null);
+                  setSceneNotice("Der Entwurf wurde als eigene Szene gespeichert.");
+                  setActiveId(copy.node.id);
+                }}
                 onEdit={noteSceneActivity}
                 onRevision={updateDocumentRevision}
                 pendingSave={pendingSave}
@@ -797,18 +808,24 @@ function TreeNodeLabel({
 function RichTextEditor({
   projectId,
   stored,
+  onDraftCopied,
   onRevision,
   onEdit,
   pendingSave,
 }: {
   readonly projectId: Workspace["project"]["id"];
   readonly stored: StoredDocument;
+  readonly onDraftCopied: (copy: StoredDocument) => void;
   readonly onEdit: () => void;
   readonly onRevision: (id: EntityId, revision: number) => void;
   readonly pendingSave: React.RefObject<(() => Promise<boolean>) | null>;
 }) {
   const [status, setStatus] = useState<AutosaveStatus>("saved");
   const [revisionConflict, setRevisionConflict] = useState(false);
+  const copyId = useRef<EntityId | null>(null);
+  const copyPending = useRef(false);
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [wordCount, setWordCount] = useState(countWords(stored.plainText));
   const [focusMode, setFocusMode] = useState(false);
   const persist = useCallback(
@@ -842,6 +859,8 @@ function RichTextEditor({
       },
     },
     onUpdate: ({ editor: current }) => {
+      copyId.current = null;
+      setCopyError(false);
       onEdit();
       const document = current.getJSON();
       const content: EditorDocument = { version: editorDocumentVersion(document), document };
@@ -861,6 +880,7 @@ function RichTextEditor({
     const lifecycle = ++autosaveLifecycle.current;
     const unsubscribe = autosave.subscribe(({ status: next }) => setStatus(next));
     pendingSave.current = async () => {
+      if (copyPending.current) return false;
       let snapshot = await autosave.flush();
       while (snapshot.status === "dirty") snapshot = await autosave.flush();
       return snapshot.status === "saved";
@@ -876,8 +896,44 @@ function RichTextEditor({
     };
   }, [autosave, pendingSave]);
 
+  const saveDraftCopy = async () => {
+    if (!editor || !revisionConflict || copyPending.current || autosave.snapshot.status !== "error")
+      return;
+    copyPending.current = true;
+    setCopying(true);
+    setCopyError(false);
+    editor.setEditable(false, false);
+    try {
+      const document = editor.getJSON();
+      copyId.current ??= parseEntityId(crypto.randomUUID());
+      if (!copyId.current) throw new Error("Invalid scene ID");
+      const copy = await saveSceneDraftCopy(
+        projectId,
+        stored.node.id,
+        autosave.snapshot.revision,
+        copyId.current,
+        {
+          version: editorDocumentVersion(document),
+          document,
+        },
+      );
+      autosave.dispose();
+      onDraftCopied(copy);
+    } catch {
+      editor.setEditable(true, false);
+      setCopyError(true);
+    } finally {
+      copyPending.current = false;
+      setCopying(false);
+    }
+  };
+
   return (
-    <div className={focusMode ? "editor-document focus-mode" : "editor-document"}>
+    <div
+      className={focusMode ? "editor-document focus-mode" : "editor-document"}
+      inert={copying}
+      aria-busy={copying}
+    >
       <div className="editor-title-row">
         <div>
           <span className="eyebrow">Szene</span>
@@ -890,9 +946,21 @@ function RichTextEditor({
           </span>
           {status === "error" &&
             (revisionConflict ? (
-              <span>
-                Die gespeicherte Szene hat eine andere Revision. Dein Entwurf bleibt hier geöffnet.
-              </span>
+              <>
+                <span>
+                  Die gespeicherte Szene hat eine andere Revision. Dein Entwurf bleibt hier
+                  geöffnet.
+                </span>
+                <button type="button" onClick={() => void saveDraftCopy()}>
+                  Entwurf als eigene Szene speichern
+                </button>
+                {copyError && (
+                  <span role="alert">
+                    Die Sicherung als eigene Szene konnte nicht bestätigt werden. Dein Entwurf
+                    bleibt geöffnet.
+                  </span>
+                )}
+              </>
             ) : (
               <button
                 type="button"

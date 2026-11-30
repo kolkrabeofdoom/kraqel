@@ -1,4 +1,5 @@
 import { isolationCommand } from "./isolation-command-mock";
+import { parseEntityId } from "@kraqel/domain";
 import type {
   AssetTargetKind,
   DocumentKind,
@@ -23,7 +24,7 @@ import type {
   TimelineMode,
   VisualProfile,
 } from "@kraqel/domain";
-import { plainTextFromDocument, type EditorDocument } from "@kraqel/editor";
+import { isEditorDocument, plainTextFromDocument, type EditorDocument } from "@kraqel/editor";
 import type { ContinuityFinding } from "../commands";
 
 const STORAGE_KEY = "kraqel-e2e-command-state-v1";
@@ -125,7 +126,10 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     Array.isArray(request?.payload.expectedChildIds) &&
     request.payload.expectedChildIds.length > 0;
   const version =
-    guardedDelete || ["save_editor_scene", "load_editor_scene"].includes(command) ? 2 : 1;
+    guardedDelete ||
+    ["save_editor_scene", "load_editor_scene", "save_scene_draft_copy"].includes(command)
+      ? 2
+      : 1;
   if (!request || request.contractVersion !== version)
     throw new Error("Invalid E2E command request");
 
@@ -440,6 +444,52 @@ function execute(
       current.node = { ...current.node, revision: current.node.revision + 1 };
       writeState(state);
       return { revision: current.node.revision };
+    }
+    case "save_scene_draft_copy": {
+      if (sessionStorage.getItem("kraqel-e2e-fail-draft-copy")) {
+        sessionStorage.removeItem("kraqel-e2e-fail-draft-copy");
+        throw new Error("Controlled draft copy failure");
+      }
+      const project = findProject(state, payload.projectId);
+      const source = findStoredDocument(project, payload.documentId).node;
+      const copyId = typeof payload.copyId === "string" ? parseEntityId(payload.copyId) : null;
+      if (
+        !copyId ||
+        source.kind !== "scene" ||
+        !source.parentId ||
+        !isEditorDocument(payload.content) ||
+        typeof payload.expectedRevision !== "number" ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision < 0
+      )
+        throw new Error("Invalid draft copy");
+      if (
+        source.revision <= payload.expectedRevision ||
+        project.documents.some(({ node }) => node.id === copyId)
+      )
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Draft copy conflict",
+          retryable: false,
+        };
+
+      const suffix = " (Entwurf)";
+      const title =
+        Array.from(source.title || "Ohne Titel")
+          .slice(0, 240 - suffix.length)
+          .join("") + suffix;
+      const position = project.documents.filter(
+        ({ node }) => node.parentId === source.parentId,
+      ).length;
+      const node = { ...source, id: copyId, title, position, revision: 0 };
+      const content = structuredClone(payload.content);
+      const copy = { node, content, plainText: plainTextFromDocument(content) };
+      project.documents.push(copy);
+      project.plotCards.push(newPlotCard(node, project.plotCards.length));
+      writeState(state);
+      return copy;
     }
     case "rename_document": {
       const current = findStoredDocument(findProject(state, payload.projectId), payload.documentId);

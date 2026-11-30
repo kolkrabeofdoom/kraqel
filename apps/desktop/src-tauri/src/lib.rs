@@ -169,6 +169,16 @@ struct SaveDocumentRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SaveSceneDraftCopyRequest {
+    project_id: String,
+    document_id: String,
+    expected_revision: u64,
+    copy_id: String,
+    content: EditorDocument,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RenameDocumentRequest {
     project_id: String,
     document_id: String,
@@ -951,6 +961,45 @@ async fn save_editor_scene(
     let id = request.request_id;
     editor_v2(request, |payload| {
         persist_scene(&state, id, payload, SceneWriter::RoleAware)
+    })
+}
+
+#[tauri::command]
+async fn save_scene_draft_copy(
+    state: State<'_, AppState>,
+    request: CommandRequest<SaveSceneDraftCopyRequest>,
+) -> Result<CommandResponse<StoredDocumentResponse>, CommandError> {
+    let id = request.request_id;
+    editor_v2(request, |payload| {
+        save_scene_draft_copy_impl(&state, id, payload)
+    })
+}
+
+fn save_scene_draft_copy_impl(
+    state: &AppState,
+    request_id: uuid::Uuid,
+    request: SaveSceneDraftCopyRequest,
+) -> Result<StoredDocumentResponse, CommandError> {
+    let project = parse_project_id(request_id, &request.project_id)?;
+    let source = parse_entity_id(request_id, &request.document_id)?;
+    let copy = parse_entity_id(request_id, &request.copy_id)?;
+    let manager = manager(state, request_id)?;
+    let mut opened = manager
+        .open_project(project.to_string())
+        .map_err(|error| map_project_error(request_id, &error))?;
+    let stored = DocumentRepository::new(opened.database_mut())
+        .save_conflict_copy(
+            project,
+            source,
+            request.expected_revision,
+            copy,
+            request.content,
+        )
+        .map_err(|error| map_document_error(request_id, &error))?;
+    Ok(StoredDocumentResponse {
+        node: stored.node,
+        content: stored.content,
+        plain_text: stored.plain_text,
     })
 }
 
@@ -4419,6 +4468,7 @@ pub fn run() {
             save_document,
             load_editor_scene,
             save_editor_scene,
+            save_scene_draft_copy,
             rename_document,
             reorder_documents,
             delete_document,
@@ -5125,6 +5175,54 @@ mod tests {
         )
         .expect_err("stale revision should conflict");
         assert_eq!(conflict.code, CommandErrorCode::Conflict);
+        check_conflict_copy(&state, &loaded);
+    }
+
+    fn check_conflict_copy(state: &AppState, loaded: &super::StoredDocumentResponse) {
+        let scene = &loaded.node;
+        let copy_request = super::SaveSceneDraftCopyRequest {
+            project_id: scene.project_id.to_string(),
+            document_id: scene.id.to_string(),
+            expected_revision: scene.revision,
+            copy_id: kraqel_domain::EntityId::new().to_string(),
+            content: EditorDocument {
+                version: 2,
+                document: json!({"type":"doc","content":[{"type":"screenplayBlock","attrs":{"role":"dialogue"},"content":[{"type":"text","text":"Entwurf"}]}]}),
+            },
+        };
+        assert_eq!(
+            super::save_scene_draft_copy_impl(state, REQUEST_ID, copy_request.clone())
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        let conflicting_request = super::SaveSceneDraftCopyRequest {
+            expected_revision: 0,
+            ..copy_request
+        };
+        let copy =
+            super::save_scene_draft_copy_impl(state, REQUEST_ID, conflicting_request.clone())
+                .unwrap();
+        assert_eq!(copy.content, conflicting_request.content);
+        assert_eq!(copy.node.parent_id, scene.parent_id);
+        assert_eq!(copy.node.revision, 0);
+        assert_eq!(copy.node.id.to_string(), conflicting_request.copy_id);
+        assert_eq!(
+            super::save_scene_draft_copy_impl(state, REQUEST_ID, conflicting_request)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        let original = load_document_impl(
+            state,
+            REQUEST_ID,
+            DocumentRequest {
+                project_id: scene.project_id.to_string(),
+                document_id: scene.id.to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(&original, loaded);
     }
 
     #[test]

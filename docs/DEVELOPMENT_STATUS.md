@@ -1,5 +1,13 @@
 # Entwicklungsstatus
 
+**Studio: Konfliktentwurf als eigene Szene · 30. November 2026.** Nach einem Revisionskonflikt lässt
+sich der offene Entwurf auf ausdrücklichen Aufruf als Szene mit dem Titelzusatz „(Entwurf)“ am Ende
+des aktuellen Quellkapitels sichern. Der lokale Befehl prüft die neuere Quellrevision und legt die
+Kopie mit ihrem formatierten Inhalt in einer SQLite-Transaktion an. Eine bereits belegte Zielkennung
+verhindert eine zweite Anlage. Nach der Bestätigung öffnet das Studio die Kopie zum Weiterschreiben.
+Bei einem Fehler bleibt der lokale Entwurf geöffnet. Der erweiterte Bedienlauf verwendet zwei
+synthetische Schreibsitzungen und prüft beide Fassungen nach dem Wiederöffnen.
+
 **Studio: Szenenöffnung und Autosave · 30. November 2026.** Beim Öffnen eines Projekts wählt das
 Studio die erste Szene in der sichtbaren Kapitel- und Szenenreihenfolge. Nach einem vorübergehenden
 Speicherfehler lässt sich der offene Entwurf per Tastatur erneut speichern. Meldet der Datendienst

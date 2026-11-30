@@ -394,56 +394,54 @@ impl<'database> DocumentRepository<'database> {
         title: &str,
         content: &EditorDocument,
     ) -> Result<DocumentNode, DocumentError> {
-        validate_title(title)?;
-        validate_content(content)?;
-        let content_json =
-            serde_json::to_string(content).map_err(|_| DocumentError::InvalidInput)?;
-        if content_json.len() > MAX_EDITOR_DOCUMENT_BYTES {
-            return Err(DocumentError::InvalidInput);
-        }
-        let plain_text = plain_text(content);
-        let timestamp = current_timestamp()?;
         let transaction = self.database.transaction()?;
-        crate::require_editor_schema(&transaction, content.version)?;
-        validate_project_and_parent(
+        let (node, _) = insert_scene_content(
             &transaction,
             project_id,
-            Some(parent_id),
-            DocumentKind::Scene,
-        )?;
-        let position: i64 = transaction.query_row(
-            "SELECT COALESCE(MAX(position) + 1, 0) FROM document
-             WHERE project_id = ?1 AND parent_id = ?2",
-            params![project_id.to_string(), parent_id.to_string()],
-            |row| row.get(0),
-        )?;
-        let id = EntityId::new();
-        transaction.execute(
-            "INSERT INTO document (
-                id, project_id, parent_id, kind, title, position, revision,
-                content_json, plain_text, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, 'scene', ?4, ?5, 0, ?6, ?7, ?8, ?8)",
-            params![
-                id.to_string(),
-                project_id.to_string(),
-                parent_id.to_string(),
-                title.trim(),
-                position,
-                content_json,
-                plain_text,
-                timestamp
-            ],
+            parent_id,
+            EntityId::new(),
+            title,
+            content,
         )?;
         transaction.commit()?;
+        Ok(node)
+    }
 
-        Ok(DocumentNode {
-            id,
-            project_id,
-            parent_id: Some(parent_id),
-            kind: DocumentKind::Scene,
-            title: title.trim().to_owned(),
-            position: u32::try_from(position).map_err(|_| DocumentError::InvalidStoredData)?,
-            revision: 0,
+    /// Speichert einen veralteten lokalen Entwurf als eigenständige Szene im aktuellen Quellkapitel.
+    ///
+    /// # Errors
+    /// Der Quellstand muss neuer sein als die Entwurfsbasis. Eine belegte Zielkennung,
+    /// ungültige Inhalte oder eine fehlende Quellszene brechen die Transaktion ab.
+    pub fn save_conflict_copy(
+        &mut self,
+        project_id: ProjectId,
+        source_id: EntityId,
+        expected_revision: u64,
+        copy_id: EntityId,
+        content: EditorDocument,
+    ) -> Result<StoredDocument, DocumentError> {
+        let transaction = self.database.transaction()?;
+        let source = load_node(&transaction, project_id, source_id)?;
+        if source.kind != DocumentKind::Scene || source.revision <= expected_revision {
+            return Err(DocumentError::RevisionConflict);
+        }
+        let parent = source.parent_id.ok_or(DocumentError::InvalidStoredData)?;
+        let suffix = " (Entwurf)";
+        let original = source.title.trim();
+        let base = if original.is_empty() {
+            "Ohne Titel"
+        } else {
+            original
+        };
+        let mut title: String = base.chars().take(240 - suffix.len()).collect();
+        title.push_str(suffix);
+        let (node, plain_text) =
+            insert_scene_content(&transaction, project_id, parent, copy_id, &title, &content)?;
+        transaction.commit()?;
+        Ok(StoredDocument {
+            node,
+            content,
+            plain_text,
         })
     }
 
@@ -829,6 +827,69 @@ impl<'database> DocumentRepository<'database> {
         transaction.commit()?;
         Ok(())
     }
+}
+
+fn insert_scene_content(
+    transaction: &Transaction<'_>,
+    project_id: ProjectId,
+    parent_id: EntityId,
+    id: EntityId,
+    title: &str,
+    content: &EditorDocument,
+) -> Result<(DocumentNode, String), DocumentError> {
+    validate_title(title)?;
+    validate_content(content)?;
+    let content_json = serde_json::to_string(content).map_err(|_| DocumentError::InvalidInput)?;
+    if content_json.len() > MAX_EDITOR_DOCUMENT_BYTES {
+        return Err(DocumentError::InvalidInput);
+    }
+    let plain_text = plain_text(content);
+    let timestamp = current_timestamp()?;
+    crate::require_editor_schema(transaction, content.version)?;
+    validate_project_and_parent(
+        transaction,
+        project_id,
+        Some(parent_id),
+        DocumentKind::Scene,
+    )?;
+    let position: i64 = transaction.query_row(
+        "SELECT COALESCE(MAX(position) + 1, 0) FROM document
+             WHERE project_id = ?1 AND parent_id = ?2",
+        params![project_id.to_string(), parent_id.to_string()],
+        |row| row.get(0),
+    )?;
+    let inserted = transaction.execute(
+        "INSERT INTO document (
+                id, project_id, parent_id, kind, title, position, revision,
+                content_json, plain_text, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, 'scene', ?4, ?5, 0, ?6, ?7, ?8, ?8) ON CONFLICT(id) DO NOTHING",
+        params![
+            id.to_string(),
+            project_id.to_string(),
+            parent_id.to_string(),
+            title.trim(),
+            position,
+            content_json,
+            plain_text,
+            timestamp
+        ],
+    )?;
+    if inserted != 1 {
+        return Err(DocumentError::RevisionConflict);
+    }
+
+    Ok((
+        DocumentNode {
+            id,
+            project_id,
+            parent_id: Some(parent_id),
+            kind: DocumentKind::Scene,
+            title: title.trim().to_owned(),
+            position: u32::try_from(position).map_err(|_| DocumentError::InvalidStoredData)?,
+            revision: 0,
+        },
+        plain_text,
+    ))
 }
 
 fn delete_node(transaction: &Transaction<'_>, node: &DocumentNode) -> Result<(), DocumentError> {
