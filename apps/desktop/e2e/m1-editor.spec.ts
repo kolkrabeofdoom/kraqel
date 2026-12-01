@@ -331,6 +331,26 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
     .toBe(true);
   await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible({ timeout: 5_000 });
 
+  const firstScene = page.locator(".scene-row").first();
+  await firstScene.getByRole("button", { name: "Umbenennen" }).click();
+  const titleDraft = firstScene.getByLabel("Neuer Titel für Szene 1");
+  await titleDraft.fill("Ein Titel auf Wanderschaft");
+  const titleWarning = page.getByText(
+    "Speichere den offenen Titelentwurf oder brich die Umbenennung ab.",
+    { exact: true },
+  );
+  for (const name of ["Story-Bibel", "Projektübersicht"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(titleWarning).toBeVisible();
+    await expect(titleDraft).toHaveValue("Ein Titel auf Wanderschaft");
+  }
+  const firstChapterRow = page.locator(".chapter-row").first();
+  await firstChapterRow.getByRole("button", { name: "Löschen", exact: true }).click();
+  await firstChapterRow.getByRole("button", { name: "Kapitel mit 1 Szene löschen" }).click();
+  await expect(titleDraft).toHaveValue("Ein Titel auf Wanderschaft");
+  await expect(editor).toContainText(manuscriptText);
+  await firstScene.getByRole("button", { name: "Abbrechen" }).click();
+
   await page.getByRole("button", { name: "Projektübersicht" }).click();
   await page.getByRole("button", { name: new RegExp(`${projectName}.*Öffnen`) }).click();
   await expect(page.getByRole("textbox", { name: "Text von Szene 1" })).toContainText(

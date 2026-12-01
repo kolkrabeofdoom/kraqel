@@ -96,6 +96,14 @@ const navigationGroups: readonly {
   },
 ];
 
+interface EditingTitle {
+  readonly parentId: DocumentNode["parentId"];
+  readonly dirty: boolean;
+  readonly input: HTMLInputElement;
+}
+
+type TrackTitleEditing = (id: EntityId, title: EditingTitle | null) => void;
+
 type StudioWorkspace = Workspace & {
   readonly outlineRead?: "pending" | "failed" | "sceneChanged" | "titleMoved";
   readonly blockedSceneId?: EntityId;
@@ -127,13 +135,26 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const noteSceneActivity = useCallback(() => {
     sceneActivity.current++;
   }, []);
-  const editingTitles = useRef(new Map<EntityId, DocumentNode["parentId"]>());
-  const trackTitleEditing = useCallback((node: DocumentNode, editing: boolean) => {
-    if (editing) editingTitles.current.set(node.id, node.parentId);
-    else editingTitles.current.delete(node.id);
+  const editingTitles = useRef(new Map<EntityId, EditingTitle>());
+  const [blockedTitleId, setBlockedTitleId] = useState<EntityId | null>(null);
+  const trackTitleEditing = useCallback<TrackTitleEditing>((id, title) => {
+    if (title) editingTitles.current.set(id, title);
+    else editingTitles.current.delete(id);
+    if (!title?.dirty) setBlockedTitleId((current) => (current === id ? null : current));
   }, []);
+  const titleBlocksRemoval = (target?: EntityId) => {
+    for (const [id, title] of editingTitles.current) {
+      if (title.dirty && (target === undefined || target === id || target === title.parentId)) {
+        setBlockedTitleId(id);
+        title.input.focus();
+        return true;
+      }
+    }
+    return false;
+  };
   const outlineHeading = useRef<HTMLHeadingElement>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deletingId, setDeletingId] = useState<EntityId | null>(null);
+  const deleting = deletingId !== null;
   const docxHeading = useRef<HTMLHeadingElement>(null);
   const pendingSave = useRef<(() => Promise<boolean>) | null>(null);
   const mayLeave = async () => {
@@ -143,9 +164,11 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     );
     return false;
   };
-  const leaveIfSaved = async (leave: () => void) => {
+  const leaveIfSaved = async (leave: () => void, closesOutline = false) => {
+    if (closesOutline && titleBlocksRemoval()) return;
     const activity = ++sceneActivity.current;
     if ((await mayLeave()) && sceneActivity.current === activity) {
+      if (closesOutline && titleBlocksRemoval()) return;
       setSceneNotice("");
       setDocxChapter(null);
       leave();
@@ -177,7 +200,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         if (!active) return;
         const refreshedScene = currentScene && documents.find(({ id }) => id === currentScene.id);
         const movesEditingTitle = [...editingTitles.current].some(
-          ([id, parentId]) =>
+          ([id, { parentId }]) =>
             !documents.some((node) => node.id === id && node.parentId === parentId),
         );
         setWorkspace((current) => {
@@ -381,12 +404,12 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   };
 
   const deleteNode = async (node: DocumentNode, children: readonly DocumentNode[]) => {
-    if (deleting) return;
+    if (deleting || titleBlocksRemoval(node.id)) return;
     noteSceneActivity();
     const trigger = document.activeElement;
     const affectsActive =
       activeId !== null && (activeId === node.id || children.some(({ id }) => id === activeId));
-    setDeleting(true);
+    setDeletingId(node.id);
     try {
       if (affectsActive && !(await mayLeave())) return;
       const deletedIds = await deleteDocument({
@@ -412,7 +435,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         "Das Dokument konnte nicht gelöscht werden. Aktualisiere den Manuskriptbaum und prüfe Titel, Inhalt und zugehörige Szenen vor einem weiteren Löschversuch.",
       );
     } finally {
-      setDeleting(false);
+      setDeletingId(null);
     }
   };
 
@@ -437,7 +460,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           <button
             type="button"
             className="secondary project-overview-button"
-            onClick={() => void leaveIfSaved(onClose)}
+            onClick={() => void leaveIfSaved(onClose, true)}
           >
             Projektübersicht
           </button>
@@ -460,7 +483,9 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                     type="button"
                     className={view === item.view ? "active" : "secondary"}
                     aria-current={view === item.view ? "page" : undefined}
-                    onClick={() => void leaveIfSaved(() => setView(item.view))}
+                    onClick={() =>
+                      void leaveIfSaved(() => setView(item.view), item.view !== "manuscript")
+                    }
                   >
                     {item.label}
                   </button>
@@ -518,6 +543,9 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   : "Manuskriptbaum aktualisieren"}
               </button>
             )}
+            {blockedTitleId && (
+              <p role="alert">Speichere den offenen Titelentwurf oder brich die Umbenennung ab.</p>
+            )}
             <div role="tree" aria-label="Dokumentbaum" className="document-tree">
               {tree.map((chapter, index) => (
                 <ChapterTree
@@ -535,7 +563,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   onMove={moveNode}
                   onTitleEditing={trackTitleEditing}
                   onRename={renameNode}
-                  deleting={deleting}
+                  deletingId={deletingId}
                   onDelete={deleteNode}
                 />
               ))}
@@ -698,7 +726,7 @@ function ChapterTree({
   onMove,
   onRename,
   onTitleEditing,
-  deleting,
+  deletingId,
   onDelete,
 }: {
   readonly chapter: DocumentTreeNode;
@@ -713,8 +741,8 @@ function ChapterTree({
   readonly canMoveDown: boolean;
   readonly onMove: (node: DocumentNode, delta: -1 | 1) => Promise<void>;
   readonly onRename: (node: DocumentNode, title: string) => Promise<boolean>;
-  readonly onTitleEditing: (node: DocumentNode, editing: boolean) => void;
-  readonly deleting: boolean;
+  readonly onTitleEditing: TrackTitleEditing;
+  readonly deletingId: EntityId | null;
   readonly onDelete: (node: DocumentNode, children: readonly DocumentNode[]) => Promise<void>;
 }) {
   return (
@@ -722,7 +750,8 @@ function ChapterTree({
       <div className="chapter-row">
         <TreeNodeLabel
           node={chapter}
-          deleting={deleting}
+          deleting={deletingId !== null}
+          titleLocked={deletingId === chapter.id}
           childrenToDelete={chapter.children}
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
@@ -769,7 +798,8 @@ function ChapterTree({
           >
             <TreeNodeLabel
               node={scene}
-              deleting={deleting}
+              deleting={deletingId !== null}
+              titleLocked={deletingId === chapter.id || deletingId === scene.id}
               canMoveUp={!scenesMoving && index > 0}
               canMoveDown={!scenesMoving && index < chapter.children.length - 1}
               selected={activeId === scene.id}
@@ -789,6 +819,7 @@ function ChapterTree({
 function TreeNodeLabel({
   node,
   deleting,
+  titleLocked,
   childrenToDelete,
   canMoveUp,
   canMoveDown,
@@ -801,29 +832,36 @@ function TreeNodeLabel({
 }: {
   readonly node: DocumentNode;
   readonly deleting: boolean;
+  readonly titleLocked: boolean;
   readonly childrenToDelete?: readonly DocumentNode[];
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly selected?: boolean;
   readonly onSelect?: () => void;
   readonly onRename: (node: DocumentNode, title: string) => Promise<boolean>;
-  readonly onTitleEditing: (node: DocumentNode, editing: boolean) => void;
+  readonly onTitleEditing: TrackTitleEditing;
   readonly onMove: (delta: -1 | 1) => void;
   readonly onDelete: () => Promise<void>;
 }) {
   const [draftTitle, setDraftTitle] = useState<{ base: string; value: string } | null>(null);
   const [savingTitle, setSavingTitle] = useState(false);
 
+  const titleInput = useRef<HTMLInputElement>(null);
   const editingTitle = draftTitle !== null;
+  const dirtyTitle = savingTitle || (draftTitle !== null && draftTitle.value !== draftTitle.base);
   useLayoutEffect(() => {
-    if (!editingTitle) return;
-    onTitleEditing(node, true);
-    return () => onTitleEditing(node, false);
-  }, [editingTitle, node, onTitleEditing]);
+    if (!editingTitle || !titleInput.current) return;
+    onTitleEditing(node.id, {
+      parentId: node.parentId,
+      input: titleInput.current,
+      dirty: dirtyTitle,
+    });
+    return () => onTitleEditing(node.id, null);
+  }, [editingTitle, dirtyTitle, node.id, node.parentId, onTitleEditing]);
 
   const titleChanged = draftTitle !== null && draftTitle.base !== node.title;
   const submitTitle = async () => {
-    if (savingTitle || titleChanged || !draftTitle?.value.trim()) return;
+    if (titleLocked || savingTitle || titleChanged || !draftTitle?.value.trim()) return;
     setSavingTitle(true);
     try {
       if (await onRename(node, draftTitle.value)) setDraftTitle(null);
@@ -847,7 +885,8 @@ function TreeNodeLabel({
             autoFocus
             maxLength={240}
             value={draftTitle.value}
-            readOnly={savingTitle}
+            ref={titleInput}
+            readOnly={savingTitle || titleLocked}
             onChange={(event) => setDraftTitle({ ...draftTitle, value: event.target.value })}
           />
         </label>
@@ -857,7 +896,7 @@ function TreeNodeLabel({
             <button
               type="button"
               className="compact secondary"
-              disabled={savingTitle}
+              disabled={titleLocked || savingTitle}
               onClick={() => setDraftTitle({ ...draftTitle, base: node.title })}
             >
               Aktuellen Titel als Grundlage verwenden
@@ -867,7 +906,7 @@ function TreeNodeLabel({
         <button
           type="submit"
           className="compact"
-          disabled={savingTitle || titleChanged || !draftTitle.value.trim()}
+          disabled={titleLocked || savingTitle || titleChanged || !draftTitle.value.trim()}
         >
           Speichern
         </button>
@@ -918,6 +957,7 @@ function TreeNodeLabel({
         <button
           type="button"
           className="compact secondary"
+          disabled={titleLocked}
           onClick={() => setDraftTitle({ base: node.title, value: node.title })}
         >
           Umbenennen

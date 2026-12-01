@@ -1,5 +1,13 @@
 # Entwicklungsstatus
 
+**Studio: offene Titelentwürfe beim Verlassen und Löschen · 1. Dezember 2026.** Bei einem geänderten
+Kapitel- oder Szenentitel führt ein Wechsel in einen anderen Projektbereich oder zur
+Projektübersicht zurück ins betroffene Titelfeld. Nach Speichern oder Abbrechen ist der Wechsel
+wieder möglich. Beim Löschen eines Kapitels berücksichtigt das Studio auch ungespeicherte Titel
+seiner Szenen. Während der Löschauftrag läuft, ist die Titelbearbeitung im betroffenen Teil des
+Baums gesperrt. Der bestehende Manuskript-Bedienlauf prüft Bereichswechsel, Projektübersicht und
+bestätigtes Kapitellöschen mit einem synthetischen Titelentwurf.
+
 **Studio: Gliederung im offenen Projekt aktualisieren · 30. November 2026.** „Manuskriptbaum
 aktualisieren“ liest den lokalen Baum auch unabhängig von einer Konfliktkopie. Bei extern geänderter
 oder entfernter aktiver Szene bleibt ihr Text im Editor. „Szene schließen und Baum aktualisieren“
