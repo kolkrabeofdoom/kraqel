@@ -586,6 +586,48 @@ function execute(
       writeState(state);
       return current.node;
     }
+    case "move_scene_to_chapter": {
+      const current = findProject(state, payload.projectId);
+      const outline = payload.expectedOutline as DocumentNode[];
+      const expected = new Map(outline.map((node) => [node.id, node]));
+      if (
+        outline.length !== current.documents.length ||
+        current.documents.some(({ node }) => {
+          const reviewed = expected.get(node.id);
+          return (
+            !reviewed ||
+            reviewed.projectId !== node.projectId ||
+            reviewed.parentId !== node.parentId ||
+            reviewed.title !== node.title ||
+            reviewed.kind !== node.kind ||
+            reviewed.position !== node.position
+          );
+        })
+      ) {
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Outline conflict",
+          retryable: false,
+        };
+      }
+      const scene = findStoredDocument(current, payload.documentId);
+      const target = findStoredDocument(current, payload.targetChapterId);
+      if (
+        scene.node.kind !== "scene" ||
+        target.node.kind !== "chapter" ||
+        scene.node.parentId === target.node.id
+      )
+        throw new Error("Invalid scene destination");
+      const position = current.documents.filter(
+        ({ node }) => node.parentId === target.node.id,
+      ).length;
+      scene.node = { ...scene.node, parentId: target.node.id, position };
+      compactPositions(current);
+      writeState(state);
+      return null;
+    }
     case "reorder_documents": {
       const current = findProject(state, payload.projectId);
       const expected = payload.expectedOrder as string[];

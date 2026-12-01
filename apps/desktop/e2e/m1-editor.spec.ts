@@ -393,6 +393,61 @@ test("Konkurrierende Strukturänderungen verlangen eine neue Auswahl und Löschb
   await expect(scenes).toHaveCount(0);
 });
 
+test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Projektname").fill("Reisende Szene");
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  await page.getByRole("button", { name: "+ Kapitel" }).click();
+  await page.getByRole("button", { name: "Neue Szene in Kapitel 2" }).click();
+  const destination = page
+    .locator(".tree-chapter")
+    .filter({ has: page.getByRole("button", { name: "Neue Szene in Kapitel 1" }) });
+  const source = page
+    .locator(".tree-chapter")
+    .filter({ has: page.getByRole("button", { name: "Neue Szene in Kapitel 2" }) });
+  await source.getByRole("button", { name: "Umbenennen" }).last().click();
+  await source.getByRole("textbox").fill("Auf Reisen");
+  await source.getByRole("button", { name: "Speichern", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Text von Auf Reisen" });
+  await editor.fill("Dieser Satz zieht mit.");
+  const target = page.getByLabel("Zielkapitel für Auf Reisen");
+  const move = page.getByRole("button", { name: "Szene verschieben", exact: true });
+  await source.getByRole("button", { name: "Umbenennen" }).last().click();
+  const draftTitle = source.getByRole("textbox");
+  await draftTitle.fill("Vorläufiger Titel");
+  await target.selectOption({ label: "Kapitel 1" });
+  await move.click();
+  await expect(draftTitle).toBeFocused();
+  await expect(draftTitle).toHaveValue("Vorläufiger Titel");
+  await draftTitle.press("Escape");
+  await target.selectOption({ label: "Kapitel 1" });
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: /Reisende Szene.*Öffnen/ }).click();
+  await other.getByRole("button", { name: "+ Kapitel" }).click();
+  await expect(other.getByRole("button", { name: "Neue Szene in Kapitel 3" })).toBeVisible();
+
+  await move.click();
+  await expect(page.getByRole("button", { name: "Neue Szene in Kapitel 3" })).toBeVisible();
+  await expect(source.locator(".scene-button")).toHaveText(["Auf Reisen"]);
+  await target.selectOption({ label: "Kapitel 1" });
+  await move.click();
+  await expect(source.locator(".scene-button")).toHaveCount(0);
+  await expect(destination.locator(".scene-button")).toHaveText(["Szene 1", "Auf Reisen"]);
+  await expect(editor).toHaveText("Dieser Satz zieht mit.");
+  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(editor).toHaveText("");
+  await other.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
+  await expect(
+    other
+      .locator(".tree-chapter")
+      .filter({ has: other.getByRole("button", { name: "Neue Szene in Kapitel 1" }) })
+      .locator(".scene-button"),
+  ).toHaveText(["Szene 1", "Auf Reisen"]);
+});
+
 test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent", async ({
   page,
 }) => {

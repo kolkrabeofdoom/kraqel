@@ -28,6 +28,7 @@ import {
   KraqelCommandError,
   loadDocument,
   renameDocument,
+  moveSceneToChapter,
   readManuscriptOutline,
   reorderDocuments,
   saveDocument,
@@ -136,6 +137,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [view, setView] = useState<WorkspaceView>("manuscript");
   const [docxChapter, setDocxChapter] = useState<EntityId | null>(null);
   const [movingParents, setMovingParents] = useState<readonly (EntityId | null)[]>([]);
+  const [relocating, setRelocating] = useState(false);
   const [creatingChapter, setCreatingChapter] = useState(false);
   const [importing, setImporting] = useState(false);
   const [sceneNotice, setSceneNotice] = useState("");
@@ -455,6 +457,32 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     }
   };
 
+  const relocateScene = async (
+    scene: DocumentNode,
+    target: DocumentNode,
+    outline: readonly DocumentNode[],
+  ) => {
+    if (relocating || titleBlocksRemoval(scene.id)) return;
+    setRelocating(true);
+    setSceneNotice("");
+    try {
+      await moveSceneToChapter(workspace.project.id, scene.id, target.id, outline);
+      setError(null);
+      setSceneNotice(
+        `„${scene.title || "Ohne Titel"}“ wurde an das Ende von „${target.title || "Ohne Titel"}“ verschoben.`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof KraqelCommandError && cause.code === "CONFLICT"
+          ? "Die Gliederung hat sich geändert. Prüfe den Baum und wähle das Zielkapitel erneut."
+          : "Der Kapitelwechsel konnte nicht bestätigt werden. Prüfe den Manuskriptbaum.",
+      );
+    } finally {
+      requestOutline();
+      setRelocating(false);
+    }
+  };
+
   const deleteNode = async (node: DocumentNode, children: readonly DocumentNode[]) => {
     if (deleting || titleBlocksRemoval(node.id)) return;
     noteSceneActivity();
@@ -506,7 +534,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
 
   return (
     <main className="workspace-shell">
-      <header className="workspace-header">
+      <header className="workspace-header" inert={relocating}>
         <div className="workspace-title-row">
           <div className="workspace-identity">
             <span className="eyebrow">Lokales Projekt</span>
@@ -553,7 +581,11 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
 
       {view === "manuscript" ? (
         <div className="workspace-grid">
-          <aside className="document-sidebar" aria-label="Kapitel und Szenen">
+          <aside
+            className="document-sidebar"
+            aria-label="Kapitel und Szenen"
+            aria-busy={relocating}
+          >
             <div className="sidebar-heading">
               <h2 ref={outlineHeading} tabIndex={-1}>
                 Manuskript
@@ -561,7 +593,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
               <button
                 type="button"
                 className="compact"
-                disabled={creatingChapter}
+                disabled={creatingChapter || relocating}
                 onClick={() => void addChapter()}
               >
                 + Kapitel
@@ -601,7 +633,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
             {blockedTitleId && !workspace.misplacedTitleIds?.includes(blockedTitleId) && (
               <p role="alert">Speichere den offenen Titelentwurf oder brich die Umbenennung ab.</p>
             )}
-            <div role="tree" aria-label="Dokumentbaum" className="document-tree">
+            <div inert={relocating} role="tree" aria-label="Dokumentbaum" className="document-tree">
               {tree.map((chapter, index) => (
                 <ChapterTree
                   key={chapter.id}
@@ -624,6 +656,24 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 />
               ))}
             </div>
+            {activeOutlineNode?.kind === "scene" && tree.length > 1 && (
+              <SceneChapterChoice
+                key={`${activeOutlineNode.id}:${activeOutlineNode.parentId}`}
+                scene={activeOutlineNode}
+                chapters={tree}
+                outline={workspace.documents}
+                disabled={
+                  relocating ||
+                  deleting ||
+                  importing ||
+                  creatingChapter ||
+                  movingParents.length > 0 ||
+                  docxChapter !== null ||
+                  workspace.outlineRead !== undefined
+                }
+                onMove={relocateScene}
+              />
+            )}
           </aside>
 
           <section className="editor-panel" inert={deleting}>
@@ -766,6 +816,74 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         <TextAssistant projectId={workspace.project.id} activeDocumentId={activeId} />
       )}
     </main>
+  );
+}
+
+function SceneChapterChoice({
+  scene,
+  chapters,
+  outline,
+  disabled,
+  onMove,
+}: {
+  readonly scene: DocumentNode;
+  readonly chapters: readonly DocumentTreeNode[];
+  readonly outline: readonly DocumentNode[];
+  readonly disabled: boolean;
+  readonly onMove: (
+    scene: DocumentNode,
+    target: DocumentNode,
+    outline: readonly DocumentNode[],
+  ) => Promise<void>;
+}) {
+  const [choice, setChoice] = useState<{
+    target: DocumentNode;
+    outline: readonly DocumentNode[];
+  } | null>(null);
+  const chapterNames = new Set<string>();
+  const repeatedNames = new Set<string>();
+  for (const chapter of chapters) {
+    const name = chapter.title || "Ohne Titel";
+    if (chapterNames.has(name)) repeatedNames.add(name);
+    chapterNames.add(name);
+  }
+  const destinations = chapters.filter((chapter) => chapter.id !== scene.parentId);
+  const selected = choice && destinations.some(({ id }) => id === choice.target.id) ? choice : null;
+  return (
+    <form
+      className="scene-chapter-choice"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (disabled || !selected) return;
+        setChoice(null);
+        void onMove(scene, selected.target, selected.outline);
+      }}
+    >
+      <label>
+        Zielkapitel für {scene.title || "Ohne Titel"}
+        <select
+          disabled={disabled}
+          value={selected?.target.id ?? ""}
+          onChange={(event) => {
+            const target = destinations.find(({ id }) => id === event.target.value);
+            setChoice(target ? { target, outline } : null);
+          }}
+        >
+          <option value="">Kapitel wählen</option>
+          {destinations.map((chapter) => (
+            <option key={chapter.id} value={chapter.id}>
+              {chapter.title || "Ohne Titel"}
+              {repeatedNames.has(chapter.title || "Ohne Titel")
+                ? ` (Position ${chapter.position + 1})`
+                : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="compact secondary" disabled={disabled || !selected}>
+        Szene verschieben
+      </button>
+    </form>
   );
 }
 

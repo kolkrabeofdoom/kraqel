@@ -404,6 +404,16 @@ export async function reorderDocuments(input: ReorderDocumentsInput): Promise<vo
   await callCommand<ReorderDocumentsInput, null>("reorder_documents", input);
 }
 
+export async function moveSceneToChapter(
+  projectId: ProjectId,
+  documentId: EntityId,
+  targetChapterId: EntityId,
+  expectedOutline: readonly DocumentNode[],
+): Promise<void> {
+  const payload = { projectId, documentId, targetChapterId, expectedOutline };
+  await callCommand<typeof payload, null>("move_scene_to_chapter", payload);
+}
+
 export async function deleteDocument(input: DeleteDocumentInput): Promise<readonly EntityId[]> {
   return (
     await callCommand<DeleteDocumentInput, { readonly deletedIds: readonly EntityId[] }>(

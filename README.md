@@ -179,6 +179,9 @@ wenn sie sehr würdevoll kompiliert.
   Gliederung zum Vergleich. Prüfe den neuen Stand, bevor du den Auftrag erneut auslöst. Eine in ein
   anderes Kapitel verschobene Szene ist vor Umbenennen und Löschen aus der alten Ansicht geschützt.
   Einen offenen Titelentwurf kannst du vor dem Abbrechen aus dem Eingabefeld kopieren.
+- Bei geöffneten Szenen mit mindestens einem weiteren Kapitel steht unter dem Manuskriptbaum die
+  Zielkapitelauswahl. „Szene verschieben“ hängt die Szene dort an. Text und Rückgängig-Verlauf
+  bleiben im offenen Editor erhalten.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 

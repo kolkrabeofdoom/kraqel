@@ -368,6 +368,21 @@ footer {
   gap: 0.75rem;
 }
 
+.scene-chapter-choice {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.scene-chapter-choice label {
+  overflow-wrap: anywhere;
+}
+
+.scene-chapter-choice select {
+  width: 100%;
+  min-width: 0;
+}
+
 .sidebar-heading h2 {
   margin: 0;
   font-size: 1.45rem;

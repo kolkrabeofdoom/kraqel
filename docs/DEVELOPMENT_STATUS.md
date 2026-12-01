@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio · Offene Szene in ein anderes Kapitel verschieben · 1. Dezember 2026.** Eine explizite
+Zielauswahl bindet den Auftrag an die angezeigte Gliederung. SQLite prüft die Struktur und hängt die
+Szene in derselben Transaktion an das Ende des Zielkapitels. Reine Textänderungen sind dabei
+zulässig. Eine konkurrierende Strukturänderung erfordert eine neue Auswahl. Ein ungespeicherter
+Titel der Szene bleibt zur Entscheidung offen. Der Texteditor behält die aktive Szene und ihren
+Rückgängig-Verlauf.
+
 **Studio · Szenentitel nach Kapitelwechsel · 1. Dezember 2026.** Beim Umbenennen prüft SQLite den
 bisherigen Szenentitel und das angezeigte Kapitel in derselben Transaktion. Ist die Szene verschoben
 oder entfernt, lädt das Studio die lokale Gliederung zum Vergleich. Der Titelentwurf bleibt zum

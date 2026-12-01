@@ -30,7 +30,7 @@ use kraqel_git_service::{
 };
 use kraqel_storage::{
     continuity_repository::{ContinuityError, ContinuityRepository},
-    document_repository::{DocumentError, DocumentRepository},
+    document_repository::{DocumentError, DocumentRepository, OutlineMove},
     media_repository::{MediaError, MediaRepository},
     project_manager::{
         PreparedHandoff, ProjectError, ProjectManager, SceneBasisComparison, SceneBasisReceipt,
@@ -195,6 +195,15 @@ struct ReorderDocumentsRequest {
     parent_id: Option<String>,
     expected_order: Vec<String>,
     ordered_ids: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MoveSceneToChapterRequest {
+    project_id: ProjectId,
+    document_id: EntityId,
+    target_chapter_id: EntityId,
+    expected_outline: Vec<DocumentNode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -1046,6 +1055,20 @@ fn reorder_documents(
 ) -> Result<CommandResponse<()>, CommandError> {
     require_current_contract(&request)?;
     reorder_documents_impl(&state, request.request_id, request.payload)?;
+    Ok(CommandResponse::current(request.request_id, ()))
+}
+
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri besitzt Command-Argumente"
+)]
+fn move_scene_to_chapter(
+    state: State<'_, AppState>,
+    request: CommandRequest<MoveSceneToChapterRequest>,
+) -> Result<CommandResponse<()>, CommandError> {
+    require_current_contract(&request)?;
+    move_scene_to_chapter_impl(&state, request.request_id, request.payload)?;
     Ok(CommandResponse::current(request.request_id, ()))
 }
 
@@ -3114,6 +3137,29 @@ fn reorder_documents_impl(
         .map_err(|error| map_document_error(request_id, &error))
 }
 
+fn move_scene_to_chapter_impl(
+    state: &AppState,
+    request_id: uuid::Uuid,
+    mut request: MoveSceneToChapterRequest,
+) -> Result<(), CommandError> {
+    // The Studio can append acknowledged nodes locally. Match the repository's order
+    // using their reviewed positions, independent of array insertion order.
+    request
+        .expected_outline
+        .sort_unstable_by_key(|node| (node.parent_id, node.position, node.id));
+    let mut opened = manager(state, request_id)?
+        .open_project(request.project_id.to_string())
+        .map_err(|error| map_project_error(request_id, &error))?;
+    DocumentRepository::new(opened.database_mut())
+        .move_in_outline(
+            request.project_id,
+            &request.expected_outline,
+            request.document_id,
+            OutlineMove::AppendToChapter(request.target_chapter_id),
+        )
+        .map_err(|error| map_document_error(request_id, &error))
+}
+
 #[allow(
     clippy::needless_pass_by_value,
     reason = "DTO wird an der Servicegrenze übernommen"
@@ -4550,6 +4596,7 @@ pub fn run() {
             confirm_scene_draft_copy,
             rename_document,
             reorder_documents,
+            move_scene_to_chapter,
             delete_document,
             export_manuscript,
             export_screenplay_pdf,
@@ -5539,6 +5586,66 @@ mod tests {
                 .expect("workspace should reopen")
                 .documents,
             Vec::new()
+        );
+    }
+
+    #[test]
+    fn studio_moves_a_scene_using_the_reviewed_structure_in_any_array_order() {
+        let root = tempdir().unwrap();
+        let state = AppState {
+            project_root: root.path().to_path_buf(),
+            ai_releases: Mutex::new(HashMap::new()),
+        };
+        let workspace = create_project_impl(
+            &state,
+            REQUEST_ID,
+            CreateProjectRequest {
+                name: "Kapitelwechsel".into(),
+            },
+        )
+        .unwrap();
+        let project_id = workspace.project.id;
+        let scene = workspace
+            .documents
+            .iter()
+            .find(|node| node.kind == kraqel_domain::DocumentKind::Scene)
+            .unwrap();
+        let target = create_document_impl(
+            &state,
+            REQUEST_ID,
+            CreateDocumentRequest {
+                project_id: project_id.to_string(),
+                parent_id: None,
+                kind: kraqel_domain::DocumentKind::Chapter,
+                title: "Zielkapitel".into(),
+            },
+        )
+        .unwrap();
+        let mut reviewed = workspace.documents.clone();
+        let request = |expected_outline| super::MoveSceneToChapterRequest {
+            project_id,
+            document_id: scene.id,
+            target_chapter_id: target.id,
+            expected_outline,
+        };
+        assert_eq!(
+            super::move_scene_to_chapter_impl(&state, REQUEST_ID, request(reviewed.clone()))
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        reviewed.push(target.clone());
+        super::move_scene_to_chapter_impl(&state, REQUEST_ID, request(reviewed)).unwrap();
+        let reopened =
+            super::read_manuscript_outline_impl(&state, REQUEST_ID, &project_id.to_string())
+                .unwrap();
+        assert_eq!(
+            reopened
+                .iter()
+                .find(|node| node.id == scene.id)
+                .unwrap()
+                .parent_id,
+            Some(target.id)
         );
     }
 
