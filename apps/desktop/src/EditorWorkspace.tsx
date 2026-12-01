@@ -187,6 +187,14 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   }, [docxChapter]);
 
   const requestOutline = () => setWorkspace((current) => ({ ...current, outlineRead: "pending" }));
+  const reportTreeFailure = (cause: unknown, failure: string, conflict: string) => {
+    if (cause instanceof KraqelCommandError && cause.code === "CONFLICT") {
+      setError(conflict);
+      requestOutline();
+    } else {
+      setError(failure);
+    }
+  };
   const closeSceneAndRefresh = () =>
     void leaveIfSaved(() => {
       setActiveId(null);
@@ -385,8 +393,11 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       setError(null);
       return true;
     } catch (cause) {
-      if (cause instanceof KraqelCommandError && cause.code === "CONFLICT") requestOutline();
-      setError("Der Titel konnte nicht geändert werden. Der Dokumentbaum könnte neuer sein.");
+      reportTreeFailure(
+        cause,
+        "Der Titel konnte nicht geändert werden. Prüfe den Manuskriptbaum.",
+        "Der gespeicherte Titel hat sich geändert. Prüfe deinen Titelentwurf.",
+      );
       return false;
     }
   };
@@ -423,8 +434,12 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         }),
       }));
       setError(null);
-    } catch {
-      setError("Die Reihenfolge konnte nicht geändert werden. Der Dokumentbaum könnte neuer sein.");
+    } catch (cause) {
+      reportTreeFailure(
+        cause,
+        "Die Reihenfolge konnte nicht geändert werden. Prüfe den Manuskriptbaum.",
+        "Die Gliederung hat sich geändert. Prüfe die Reihenfolge, bevor du erneut verschiebst.",
+      );
     } finally {
       setMovingParents((parents) => parents.filter((parent) => parent !== node.parentId));
     }
@@ -443,6 +458,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         projectId: workspace.project.id,
         documentId: node.id,
         expectedTitle: node.title,
+        ...(node.parentId === null ? {} : { expectedParentId: node.parentId }),
         expectedRevision: node.revision,
         expectedChildIds: children.map(({ id }) => id),
         expectedChildStates: children.map(({ title, revision }) => ({ title, revision })),
@@ -457,9 +473,11 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       setStored((current) => (current && deleted.has(current.node.id) ? null : current));
       setError(null);
       if (document.activeElement === trigger) outlineHeading.current?.focus();
-    } catch {
-      setError(
-        "Das Dokument konnte nicht gelöscht werden. Aktualisiere den Manuskriptbaum und prüfe Titel, Inhalt und zugehörige Szenen vor einem weiteren Löschversuch.",
+    } catch (cause) {
+      reportTreeFailure(
+        cause,
+        "Das Dokument konnte nicht gelöscht werden. Prüfe den Manuskriptbaum.",
+        "Der Stand für die Löschung hat sich geändert. Prüfe Titel, Inhalt und zugehörige Szenen vor einem weiteren Löschversuch.",
       );
     } finally {
       setDeletingId(null);

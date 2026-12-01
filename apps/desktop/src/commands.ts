@@ -44,19 +44,19 @@ export type CommandErrorCode =
   "INVALID_REQUEST" | "UNSUPPORTED_CONTRACT_VERSION" | "CONFLICT" | "INTERNAL";
 
 export interface CommandRequest<T> {
-  readonly contractVersion: 1 | 2;
+  readonly contractVersion: 1 | 2 | 3;
   readonly requestId: Uuid;
   readonly payload: T;
 }
 
 export interface CommandResponse<T> {
-  readonly contractVersion: 1 | 2;
+  readonly contractVersion: 1 | 2 | 3;
   readonly requestId: Uuid;
   readonly data: T;
 }
 
 export interface CommandErrorContract {
-  readonly contractVersion: 1 | 2;
+  readonly contractVersion: 1 | 2 | 3;
   readonly requestId: Uuid;
   readonly code: CommandErrorCode;
   readonly message: string;
@@ -208,6 +208,7 @@ export interface ReorderDocumentsInput {
 }
 
 export interface DeleteDocumentInput {
+  readonly expectedParentId?: EntityId;
   readonly projectId: ProjectId;
   readonly documentId: EntityId;
   readonly expectedTitle: string;
@@ -401,7 +402,7 @@ export async function deleteDocument(input: DeleteDocumentInput): Promise<readon
     await callCommand<DeleteDocumentInput, { readonly deletedIds: readonly EntityId[] }>(
       "delete_document",
       input,
-      input.expectedChildIds.length ? 2 : 1,
+      input.expectedParentId !== undefined ? 3 : input.expectedChildIds.length ? 2 : 1,
     )
   ).data.deletedIds;
 }
@@ -1356,7 +1357,7 @@ export async function commitProjectSnapshot(
 async function callCommand<TPayload, TData>(
   command: string,
   payload: TPayload,
-  contractVersion: 1 | 2 = COMMAND_CONTRACT_VERSION,
+  contractVersion: 1 | 2 | 3 = COMMAND_CONTRACT_VERSION,
 ): Promise<CommandResponse<TData>> {
   const requestId = newRequestId();
   const request: CommandRequest<TPayload> = {
@@ -1393,7 +1394,7 @@ function newRequestId(): Uuid {
 function isCommandResponse<T>(
   value: unknown,
   requestId: Uuid,
-  contractVersion: 1 | 2 = COMMAND_CONTRACT_VERSION,
+  contractVersion: 1 | 2 | 3 = COMMAND_CONTRACT_VERSION,
 ): value is CommandResponse<T> {
   if (!isRecord(value)) return false;
   return value.contractVersion === contractVersion && value.requestId === requestId;
@@ -1402,7 +1403,7 @@ function isCommandResponse<T>(
 function isCommandErrorContract(
   value: unknown,
   requestId: Uuid,
-  contractVersion: 1 | 2 = COMMAND_CONTRACT_VERSION,
+  contractVersion: 1 | 2 | 3 = COMMAND_CONTRACT_VERSION,
 ): value is CommandErrorContract {
   if (!isRecord(value)) return false;
   return (

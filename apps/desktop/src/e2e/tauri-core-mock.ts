@@ -127,15 +127,17 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     Array.isArray(request?.payload.expectedChildIds) &&
     request.payload.expectedChildIds.length > 0;
   const version =
-    guardedDelete ||
-    [
-      "save_editor_scene",
-      "load_editor_scene",
-      "save_scene_draft_copy",
-      "confirm_scene_draft_copy",
-    ].includes(command)
-      ? 2
-      : 1;
+    command === "delete_document" && request?.payload.expectedParentId !== undefined
+      ? 3
+      : guardedDelete ||
+          [
+            "save_editor_scene",
+            "load_editor_scene",
+            "save_scene_draft_copy",
+            "confirm_scene_draft_copy",
+          ].includes(command)
+        ? 2
+        : 1;
   if (!request || request.contractVersion !== version)
     throw new Error("Invalid E2E command request");
 
@@ -583,7 +585,13 @@ function execute(
         .filter(({ node }) => node.parentId === (payload.parentId ?? null))
         .sort((left, right) => left.node.position - right.node.position);
       if (siblings.map(({ node }) => node.id).join("\0") !== expected.join("\0")) {
-        throw new Error("Order conflict");
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Order conflict",
+          retryable: false,
+        };
       }
       for (const [position, id] of ordered.entries()) {
         const document = findStoredDocument(current, id);
@@ -602,6 +610,7 @@ function execute(
       const childIds = children.map(({ id }) => id);
       const expected = payload.expectedChildStates as { title: string; revision: number }[];
       if (
+        (contractVersion === 3 && target.node.parentId !== payload.expectedParentId) ||
         children.length !== expected.length ||
         children.some(
           (child, i) =>
@@ -611,7 +620,13 @@ function execute(
         target.node.revision !== payload.expectedRevision ||
         childIds.join("\0") !== (payload.expectedChildIds as string[]).join("\0")
       ) {
-        throw new Error("Delete conflict");
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Delete conflict",
+          retryable: false,
+        };
       }
       const deletedIds = [target.node.id, ...childIds];
       const deleted = new Set(deletedIds);

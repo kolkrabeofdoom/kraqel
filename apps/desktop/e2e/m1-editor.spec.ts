@@ -332,6 +332,41 @@ test("Manuelle Baumaktualisierung erhält Titelentwürfe und lädt eine extern g
   await expect(renamedEditor).toHaveText(newerText);
 });
 
+test("Konkurrierende Strukturänderungen verlangen eine neue Auswahl und Löschbestätigung", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Projektname").fill("Geteilte Gliederung");
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  await page.getByRole("button", { name: "Neue Szene in Kapitel 1" }).click();
+  const editor = page.getByRole("textbox", { name: "Text von Szene 2" });
+  await editor.fill("Der lokale Absatz bleibt offen.");
+  await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible();
+
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: /Geteilte Gliederung.*Öffnen/ }).click();
+  const addElsewhere = other.getByRole("button", { name: "Neue Szene in Kapitel 1" });
+  await addElsewhere.click();
+  await expect(other.locator(".scene-button")).toHaveCount(3);
+  await page.getByRole("button", { name: "Szene 1 nach unten" }).click();
+  const scenes = page.locator(".scene-button");
+  await expect(scenes).toHaveText(["Szene 1", "Szene 2", "Szene 3"]);
+  await expect(editor).toHaveText("Der lokale Absatz bleibt offen.");
+
+  const chapter = page.locator(".chapter-row");
+  const remove = chapter.getByRole("button", { name: "Löschen", exact: true });
+  await addElsewhere.click();
+  await expect(other.locator(".scene-button")).toHaveCount(4);
+  await remove.click();
+  await chapter.getByRole("button", { name: "Kapitel mit 3 Szenen löschen" }).click();
+  await expect(scenes).toHaveText(["Szene 1", "Szene 2", "Szene 3", "Szene 4"]);
+  await expect(editor).toHaveText("Der lokale Absatz bleibt offen.");
+  await remove.click();
+  await chapter.getByRole("button", { name: "Kapitel mit 4 Szenen löschen" }).click();
+  await expect(scenes).toHaveCount(0);
+});
+
 test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent", async ({
   page,
 }) => {

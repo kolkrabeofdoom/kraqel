@@ -199,6 +199,7 @@ struct ReorderDocumentsRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DeleteDocumentRequest {
+    expected_parent_id: Option<String>,
     project_id: String,
     document_id: String,
     expected_title: String,
@@ -939,22 +940,23 @@ fn save_document(
     Ok(CommandResponse::current(request.request_id, data))
 }
 
-fn editor_v2<T, U>(
+fn versioned_editor_command<T, U>(
+    version: u16,
     request: CommandRequest<T>,
     run: impl FnOnce(T) -> Result<U, CommandError>,
 ) -> Result<CommandResponse<U>, CommandError> {
     let id = request.request_id;
-    let data = if request.contract_version == 2 {
+    let data = if request.contract_version == version {
         run(request.payload)
     } else {
         Err(CommandError::unsupported_contract(id))
     }
     .map_err(|error| CommandError {
-        contract_version: 2,
+        contract_version: version,
         ..error
     })?;
     Ok(CommandResponse {
-        contract_version: 2,
+        contract_version: version,
         request_id: id,
         data,
     })
@@ -966,7 +968,9 @@ async fn load_editor_scene(
     request: CommandRequest<DocumentRequest>,
 ) -> Result<CommandResponse<StoredDocumentResponse>, CommandError> {
     let id = request.request_id;
-    editor_v2(request, |payload| load_document_impl(&state, id, payload))
+    versioned_editor_command(2, request, |payload| {
+        load_document_impl(&state, id, payload)
+    })
 }
 
 #[tauri::command]
@@ -975,7 +979,7 @@ async fn save_editor_scene(
     request: CommandRequest<SaveDocumentRequest>,
 ) -> Result<CommandResponse<SaveDocumentResponse>, CommandError> {
     let id = request.request_id;
-    editor_v2(request, |payload| {
+    versioned_editor_command(2, request, |payload| {
         persist_scene(&state, id, payload, SceneWriter::RoleAware)
     })
 }
@@ -987,7 +991,7 @@ async fn save_scene_draft_copy(
     request: CommandRequest<SaveSceneDraftCopyRequest>,
 ) -> Result<CommandResponse<StoredDocumentResponse>, CommandError> {
     let id = request.request_id;
-    editor_v2(request, |payload| {
+    versioned_editor_command(2, request, |payload| {
         receipts.handle(&state, id, payload, draft_copy::Action::Save)
     })
 }
@@ -999,7 +1003,7 @@ async fn confirm_scene_draft_copy(
     request: CommandRequest<SaveSceneDraftCopyRequest>,
 ) -> Result<CommandResponse<StoredDocumentResponse>, CommandError> {
     let id = request.request_id;
-    editor_v2(request, |payload| {
+    versioned_editor_command(2, request, |payload| {
         receipts.handle(&state, id, payload, draft_copy::Action::Confirm)
     })
 }
@@ -1041,9 +1045,26 @@ fn delete_document(
     state: State<'_, AppState>,
     request: CommandRequest<DeleteDocumentRequest>,
 ) -> Result<CommandResponse<DeleteDocumentResponse>, CommandError> {
+    if request.contract_version == 3 || request.payload.expected_parent_id.is_some() {
+        let id = request.request_id;
+        return versioned_editor_command(3, request, |payload| {
+            if payload.expected_parent_id.is_none()
+                || !payload.expected_child_ids.is_empty()
+                || !payload.expected_child_states.is_empty()
+            {
+                return Err(CommandError::invalid_request(
+                    id,
+                    "Eine Szenenlöschung erfordert das geprüfte Kapitel.",
+                ));
+            }
+            delete_document_impl(&state, id, payload)
+        });
+    }
     if request.contract_version == 2 {
         let id = request.request_id;
-        return editor_v2(request, |payload| delete_document_impl(&state, id, payload));
+        return versioned_editor_command(2, request, |payload| {
+            delete_document_impl(&state, id, payload)
+        });
     }
     require_current_contract(&request)?;
     if !request.payload.expected_child_ids.is_empty() {
@@ -3096,15 +3117,26 @@ fn delete_document_impl(
     let mut opened = manager
         .open_project(project_id.to_string())
         .map_err(|error| map_project_error(request_id, &error))?;
-    DocumentRepository::new(opened.database_mut())
-        .delete(
+    let mut repository = DocumentRepository::new(opened.database_mut());
+    if let Some(parent) = request.expected_parent_id {
+        let chapter_id = parse_entity_id(request_id, &parent)?;
+        repository.delete_scene_in_chapter(
+            project_id,
+            document_id,
+            chapter_id,
+            &request.expected_title,
+            request.expected_revision,
+        )
+    } else {
+        repository.delete(
             project_id,
             document_id,
             &request.expected_title,
             request.expected_revision,
             &expected_children,
         )
-        .map_err(|error| map_document_error(request_id, &error))?;
+    }
+    .map_err(|error| map_document_error(request_id, &error))?;
     let mut deleted_ids = Vec::with_capacity(expected_child_ids.len() + 1);
     deleted_ids.push(document_id);
     deleted_ids.extend(expected_child_ids);
@@ -4979,7 +5011,7 @@ mod tests {
                     content,
                 },
             };
-            super::editor_v2(request, |p| {
+            super::versioned_editor_command(2, request, |p| {
                 super::persist_scene(&state, REQUEST_ID, p, super::SceneWriter::RoleAware)
             })
         };
@@ -5429,6 +5461,7 @@ mod tests {
         assert_eq!(stale_reorder.code, CommandErrorCode::Conflict);
 
         let mut delete_request = DeleteDocumentRequest {
+            expected_parent_id: None,
             project_id: workspace.project.id.to_string(),
             document_id: chapter.id.to_string(),
             expected_title: chapter.title,

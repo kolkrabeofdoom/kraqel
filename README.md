@@ -175,7 +175,9 @@ wenn sie sehr würdevoll kompiliert.
 - Rich-Text-Editor auf Basis von Tiptap/ProseMirror mit versioniertem JSON-Dokumentformat.
 - Szenengebundenes Undo/Redo, Wortzählung und Fokusmodus.
 - Entprelltes, serialisiertes Autosave mit optimistischer Revisionsprüfung.
-- Konfliktgeprüftes Umbenennen, Umordnen und Löschen von Dokumenten.
+- Bei konkurrierenden Änderungen an Titel, Reihenfolge oder Löschumfang lädt das Studio die lokale
+  Gliederung zum Vergleich. Prüfe den neuen Stand, bevor du den Auftrag erneut auslöst. Eine in ein
+  anderes Kapitel verschobene Szene bleibt bei einem Löschversuch aus der alten Ansicht erhalten.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 

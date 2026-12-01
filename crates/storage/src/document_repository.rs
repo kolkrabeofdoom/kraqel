@@ -786,10 +786,56 @@ impl<'database> DocumentRepository<'database> {
         expected_revision: u64,
         expected_children: &[(EntityId, &str, u64)],
     ) -> Result<(), DocumentError> {
+        self.delete_checked(
+            project_id,
+            document_id,
+            expected_title,
+            expected_revision,
+            expected_children,
+            None,
+        )
+    }
+
+    /// Deletes the reviewed scene only while it belongs to the reviewed chapter.
+    ///
+    /// # Errors
+    /// Returns a conflict when the title, revision or chapter has changed.
+    pub fn delete_scene_in_chapter(
+        &mut self,
+        project_id: ProjectId,
+        document_id: EntityId,
+        chapter_id: EntityId,
+        expected_title: &str,
+        expected_revision: u64,
+    ) -> Result<(), DocumentError> {
+        self.delete_checked(
+            project_id,
+            document_id,
+            expected_title,
+            expected_revision,
+            &[],
+            Some(chapter_id),
+        )
+    }
+
+    fn delete_checked(
+        &mut self,
+        project_id: ProjectId,
+        document_id: EntityId,
+        expected_title: &str,
+        expected_revision: u64,
+        expected_children: &[(EntityId, &str, u64)],
+        expected_parent: Option<EntityId>,
+    ) -> Result<(), DocumentError> {
         validate_imported_title(expected_title)?;
         let transaction = self.database.transaction()?;
         let node = load_node(&transaction, project_id, document_id)?;
-        if node.title != expected_title || node.revision != expected_revision {
+        if node.title != expected_title
+            || node.revision != expected_revision
+            || expected_parent.is_some_and(|parent| {
+                node.kind != DocumentKind::Scene || node.parent_id != Some(parent)
+            })
+        {
             return Err(DocumentError::RevisionConflict);
         }
         if node.kind == DocumentKind::Scene && !expected_children.is_empty() {
@@ -1547,6 +1593,43 @@ mod tests {
                 "Szene 2",
             )
             .expect("scene should be created");
+
+        let moved = repository
+            .create(
+                project.id,
+                Some(first_chapter.id),
+                DocumentKind::Scene,
+                "Transfer",
+            )
+            .unwrap();
+        let outline = repository.list(project.id).unwrap();
+        repository
+            .move_in_outline(
+                project.id,
+                &outline,
+                moved.id,
+                super::OutlineMove::AppendToChapter(second_chapter.id),
+            )
+            .unwrap();
+        assert!(matches!(
+            repository.delete_scene_in_chapter(
+                project.id,
+                moved.id,
+                first_chapter.id,
+                &moved.title,
+                moved.revision
+            ),
+            Err(DocumentError::RevisionConflict)
+        ));
+        repository
+            .delete_scene_in_chapter(
+                project.id,
+                moved.id,
+                second_chapter.id,
+                &moved.title,
+                moved.revision,
+            )
+            .expect("deletion after reviewing the new chapter should succeed");
 
         let outline = repository.list(project.id).unwrap();
         repository

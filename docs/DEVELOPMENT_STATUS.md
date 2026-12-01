@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio · Gleichzeitige Änderungen an der Gliederung · 1. Dezember 2026.** Weichen beim Verschieben
+die Geschwisterliste oder beim Löschen die bestätigten Daten ab, lädt das Studio die lokale
+Gliederung zum Vergleich. Ein weiterer Schreibauftrag erfordert eine neue Bedienaktion. Die
+Kapitellöschung zeigt dabei den aktuellen Umfang. Beim Löschen einer Szene prüft SQLite auch die
+Kennung des angezeigten Kapitels. Wurde die Szene inzwischen in ein anderes Kapitel verschoben,
+bleibt sie dort erhalten. Der Zwei-Sitzungs-Bedienlauf verwendet ein synthetisches Manuskript.
+
 **Studio · Titelabgleich bei zwei offenen Sitzungen · 1. Dezember 2026.** Wird eine offene Szene
 extern umbenannt, aktualisiert der Manuskriptbaum bei gleicher Inhaltsrevision auch die Überschrift
 und die Beschriftung des Editors. Text und Rückgängig-Verlauf bleiben erhalten. Bei abweichender
