@@ -425,7 +425,9 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
     has: page.getByRole("button", { name: "Neue Szene in Alternatives Ende", exact: true }),
   });
   await expect(copied.locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
-  await copied.getByRole("button", { name: "Szene 1", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Erste Szene der Kapitelfassung öffnen", exact: true })
+    .click();
   await expect(editor).toHaveText("Das ursprüngliche Ende.");
   await editor.fill("Ein anderes Ende.");
   await chapters.first().getByRole("button", { name: "Szene 1", exact: true }).click();
@@ -444,7 +446,7 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   const target = page.getByRole("combobox", { name: "Zielkapitel der Fassung", exact: true });
   await expect(target.locator("option:checked")).toHaveText("Kapitel 1");
   await target.selectOption({ label: "Alternatives Ende" });
-  await title.fill("Dritte Fassung");
+  await title.fill("Szene 1");
   await other.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
   const remoteChapter = other.locator(".chapter-row").filter({ hasText: "Alternatives Ende" });
   await remoteChapter.getByRole("button", { name: "Umbenennen" }).click();
@@ -462,7 +464,7 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await expect(renamed.locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
   await source.selectOption(originalScene);
   await target.selectOption({ label: "Neues Ziel" });
-  await expect(title).toHaveValue("Dritte Fassung");
+  await expect(title).toHaveValue("Szene 1");
   const position = page.getByRole("combobox", { name: "Position der Fassung", exact: true });
   await expect(position).toHaveValue("2");
   await position.selectOption("0");
@@ -473,23 +475,32 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await source.selectOption(originalScene);
   await target.selectOption({ label: "Neues Ziel" });
   await position.selectOption("0");
-  await expect(title).toHaveValue("Dritte Fassung");
+  await expect(title).toHaveValue("Szene 1");
   await create.click();
   await expect(renamed.locator(".scene-button")).toHaveText([
-    "Dritte Fassung",
+    "Szene 1",
     "Szene 1",
     "Szene 2",
     "Szene 3",
   ]);
   await expect(chapters.first().locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
-  const newScene = renamed.getByRole("button", { name: "Dritte Fassung", exact: true });
+  const newScene = renamed.locator(".scene-button").first();
   await page.getByRole("button", { name: "Fassung im Baum anzeigen", exact: true }).click();
   await expect(newScene).toBeFocused();
   await expect(editor).toHaveText("Ein anderes Ende.");
-  await newScene.click();
-  await expect(
-    page.getByRole("textbox", { name: "Text von Dritte Fassung", exact: true }),
-  ).toHaveText("Das ursprüngliche Ende.");
+  const candidates = source.locator("optgroup").last().locator("option");
+  await expect(candidates).toHaveText([
+    "Neues Ziel",
+    "Szene 1 (Position 1)",
+    "Szene 1 (Position 2)",
+    "Szene 2",
+    "Szene 3",
+  ]);
+  await editor.fill("Noch vor dem Wechsel geschrieben.");
+  await page.getByRole("button", { name: "Szenenfassung öffnen", exact: true }).click();
+  await expect(editor).toHaveText("Das ursprüngliche Ende.");
+  await renamed.locator(".scene-button").nth(1).click();
+  await expect(editor).toHaveText("Noch vor dem Wechsel geschrieben.");
 });
 
 test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({

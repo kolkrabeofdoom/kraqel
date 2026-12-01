@@ -11,6 +11,18 @@ export interface CopySource {
   readonly placement: { readonly index: number; readonly siblings: readonly DocumentNode[] };
 }
 
+function choiceOptions(nodes: readonly DocumentTreeNode[]) {
+  const counts = new Map<string, number>();
+  const options = nodes.map((node) => ({ id: node.id, title: node.title || "Ohne Titel" }));
+  for (const { title } of options) counts.set(title, (counts.get(title) ?? 0) + 1);
+  return options.map(({ id, title }, index) => (
+    <option key={id} value={id}>
+      {title}
+      {(counts.get(title) ?? 0) > 1 ? ` (Position ${index + 1})` : ""}
+    </option>
+  ));
+}
+
 export function ManuscriptCopyForm({
   chapters,
   documents,
@@ -52,11 +64,6 @@ export function ManuscriptCopyForm({
       placement: appendPosition(source.parentId),
     });
   };
-  const chapterNames = new Map<string, number>();
-  for (const chapter of chapters) {
-    const name = chapter.title || "Ohne Titel";
-    chapterNames.set(name, (chapterNames.get(name) ?? 0) + 1);
-  }
   const targetAvailable =
     selection?.source.kind !== "scene" ||
     chapters.some((chapter) => chapter.id === selection.destination?.id);
@@ -83,11 +90,7 @@ export function ManuscriptCopyForm({
           {chapters.map((chapter, index) => (
             <optgroup key={chapter.id} label={`${index + 1}. ${chapter.title || "Ohne Titel"}`}>
               <option value={chapter.id}>{chapter.title || "Ohne Titel"}</option>
-              {chapter.children.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.title || "Ohne Titel"}
-                </option>
-              ))}
+              {choiceOptions(chapter.children)}
             </optgroup>
           ))}
         </select>
@@ -111,14 +114,7 @@ export function ManuscriptCopyForm({
             }}
           >
             {!targetAvailable && <option value="">Zielkapitel erneut wählen</option>}
-            {chapters.map((chapter, index) => (
-              <option key={chapter.id} value={chapter.id}>
-                {chapter.title || "Ohne Titel"}
-                {(chapterNames.get(chapter.title || "Ohne Titel") ?? 0) > 1
-                  ? ` (Position ${index + 1})`
-                  : ""}
-              </option>
-            ))}
+            {choiceOptions(chapters)}
           </select>
         </label>
       )}

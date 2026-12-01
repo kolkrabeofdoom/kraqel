@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Studio · Fassungen auswählen und öffnen · 1. Dezember 2026.** Gleichnamige Vorlagen im selben
+Kapitel sind anhand ihrer Position unterscheidbar. Nach der Anlage führt die Erfolgsmeldung auf
+Wunsch direkt in die Szenenfassung oder zur ersten Szene einer Kapitelfassung. Der Wechsel nutzt die
+Speicherprüfung des Manuskriptbaums. Bei einem Speicherfehler bleibt der bisherige Entwurf offen.
+Für ein leeres Kapitel führt die Meldung zum neuen Eintrag im Baum.
+
 **Studio · Platzwahl beim Anlegen einer Fassung · 1. Dezember 2026.** Szenenfassungen lassen sich im
 eigenen oder einem anderen Kapitel vor einer bestimmten Szene einfügen. Kapitelfassungen können
 direkt vor einem vorhandenen Kapitel stehen. Beim Anlegen prüft SQLite die Vorlage und die zuvor

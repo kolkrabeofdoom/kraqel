@@ -599,6 +599,15 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     onMove: applyPosition,
   };
 
+  const createdCopy =
+    typeof sceneNotice === "string"
+      ? undefined
+      : workspace.documents.find((node) => node.id === sceneNotice.nodeId);
+  const copySceneId =
+    createdCopy?.kind === "chapter"
+      ? tree.find((chapter) => chapter.id === createdCopy.id)?.children[0]?.id
+      : createdCopy?.id;
+
   return (
     <main className="workspace-shell">
       <header className="workspace-header" inert={changingOutline}>
@@ -792,18 +801,30 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 {typeof sceneNotice === "string" ? sceneNotice : sceneNotice.text}
               </p>
             )}
-            {typeof sceneNotice !== "string" &&
-              workspace.documents.some((node) => node.id === sceneNotice.nodeId) && (
+            {createdCopy && (
+              <>
                 <button
                   type="button"
                   className="compact secondary"
                   onClick={() =>
-                    document.getElementById(`manuscript-node-${sceneNotice.nodeId}`)?.focus()
+                    document.getElementById(`manuscript-node-${createdCopy.id}`)?.focus()
                   }
                 >
                   Fassung im Baum anzeigen
                 </button>
-              )}
+                {copySceneId && (
+                  <button
+                    type="button"
+                    className="compact secondary"
+                    onClick={() => void leaveIfSaved(() => setActiveId(copySceneId))}
+                  >
+                    {createdCopy.kind === "chapter"
+                      ? "Erste Szene der Kapitelfassung öffnen"
+                      : "Szenenfassung öffnen"}
+                  </button>
+                )}
+              </>
+            )}
             {loading ? <p className="empty-editor">Szene wird geladen …</p> : null}
             {!loading && stored && stored.node.id === activeId ? (
               <RichTextEditor

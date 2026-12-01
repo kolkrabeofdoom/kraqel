@@ -188,8 +188,11 @@ wenn sie sehr würdevoll kompiliert.
   Kapitels einen eigenen Titel geben. Bei einer Szenenfassung ist das Quellkapitel vorausgewählt. Du
   kannst ein anderes Zielkapitel wählen. Für Szenen- und Kapitelfassungen lässt sich die Position
   direkt beim Anlegen wählen. Vorausgewählt ist das Kapitel- bzw. Manuskriptende. „Fassung im Baum
-  anzeigen“ führt direkt zum neuen Eintrag. Die Kopie enthält den gespeicherten Text samt
-  Formatierung. Verknüpfungen bleiben beim Original.
+  anzeigen“ führt direkt zum neuen Eintrag. Gleichnamige Szenenvorlagen zeigen ihre Position im
+  Kapitel. Über die Erfolgsmeldung kannst du die neue Szenenfassung oder die erste Szene einer
+  Kapitelfassung direkt öffnen. Dabei werden ausstehende Änderungen im bisherigen Editor zuerst
+  gespeichert. Die Kopie enthält den gespeicherten Text samt Formatierung. Verknüpfungen bleiben
+  beim Original.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 
