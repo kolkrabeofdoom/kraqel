@@ -194,6 +194,7 @@ export interface CreateDocumentInput {
 }
 
 export interface RenameDocumentInput {
+  readonly expectedParentId?: EntityId;
   readonly projectId: ProjectId;
   readonly documentId: EntityId;
   readonly expectedTitle: string;
@@ -390,7 +391,13 @@ export async function requestSceneDraftCopy(
 }
 
 export async function renameDocument(input: RenameDocumentInput): Promise<DocumentNode> {
-  return (await callCommand<RenameDocumentInput, DocumentNode>("rename_document", input)).data;
+  return (
+    await callCommand<RenameDocumentInput, DocumentNode>(
+      "rename_document",
+      input,
+      input.expectedParentId === undefined ? 1 : 3,
+    )
+  ).data;
 }
 
 export async function reorderDocuments(input: ReorderDocumentsInput): Promise<void> {

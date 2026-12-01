@@ -127,7 +127,8 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     Array.isArray(request?.payload.expectedChildIds) &&
     request.payload.expectedChildIds.length > 0;
   const version =
-    command === "delete_document" && request?.payload.expectedParentId !== undefined
+    (command === "delete_document" || command === "rename_document") &&
+    request?.payload.expectedParentId !== undefined
       ? 3
       : guardedDelete ||
           [
@@ -564,8 +565,16 @@ function execute(
       return copy;
     }
     case "rename_document": {
-      const current = findStoredDocument(findProject(state, payload.projectId), payload.documentId);
-      if (current.node.title !== payload.expectedTitle)
+      const project = findProject(state, payload.projectId);
+      const current =
+        contractVersion === 3
+          ? project.documents.find(({ node }) => node.id === payload.documentId)
+          : findStoredDocument(project, payload.documentId);
+      if (
+        !current ||
+        current.node.title !== payload.expectedTitle ||
+        (contractVersion === 3 && current.node.parentId !== payload.expectedParentId)
+      )
         throw {
           contractVersion,
           requestId,

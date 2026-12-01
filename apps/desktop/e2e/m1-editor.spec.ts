@@ -330,6 +330,32 @@ test("Manuelle Baumaktualisierung erhält Titelentwürfe und lädt eine extern g
   await expect(renamedEditor).toHaveCount(0);
   await page.getByRole("button", { name: externalSceneTitle, exact: true }).click();
   await expect(renamedEditor).toHaveText(newerText);
+
+  await other.getByRole("button", { name: /Gemeinsamer Manuskriptbaum.*Öffnen/ }).click();
+  await other.getByRole("button", { name: `Neue Szene in ${localTitle}` }).click();
+  const remoteRow = other.locator(".scene-row").filter({ hasText: "Szene 2" });
+  await expect(remoteRow).toBeVisible();
+  await refresh.click();
+  const extraScene = page.getByRole("button", { name: "Szene 2", exact: true });
+  await page
+    .locator(".scene-row")
+    .filter({ has: extraScene })
+    .getByRole("button", { name: "Umbenennen" })
+    .click();
+  const extraDraft = titleForm.getByRole("textbox");
+  await extraDraft.fill("Titel in Arbeit");
+  await remoteRow.getByRole("button", { name: "Löschen", exact: true }).click();
+  await remoteRow.getByRole("button", { name: "Löschen bestätigen", exact: true }).click();
+  await expect(remoteRow).toHaveCount(0);
+  await saveTitle.click();
+  await expect(saveTitle).toBeDisabled();
+  await expect(extraDraft).toHaveValue("Titel in Arbeit");
+  await extraDraft.fill("Entwurf zum Kopieren");
+  await expect(saveTitle).toBeDisabled();
+  await extraDraft.press("Escape");
+  await refresh.click();
+  await expect(extraScene).toHaveCount(0);
+  await expect(renamedEditor).toHaveText(newerText);
 });
 
 test("Konkurrierende Strukturänderungen verlangen eine neue Auswahl und Löschbestätigung", async ({

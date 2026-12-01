@@ -589,6 +589,31 @@ impl<'database> DocumentRepository<'database> {
         )
     }
 
+    /// Renames a scene only while its reviewed chapter and title still match.
+    ///
+    /// # Errors
+    /// Returns a conflict if another operation renamed, moved or removed the scene.
+    pub fn rename_scene_in_chapter(
+        &mut self,
+        project_id: ProjectId,
+        document_id: EntityId,
+        chapter_id: EntityId,
+        expected_title: &str,
+        title: &str,
+    ) -> Result<DocumentNode, DocumentError> {
+        self.rename_checked(
+            project_id,
+            document_id,
+            expected_title,
+            Some((DocumentKind::Scene, Some(chapter_id))),
+            title,
+        )
+        .map_err(|error| match error {
+            DocumentError::NotFound => DocumentError::RevisionConflict,
+            other => other,
+        })
+    }
+
     fn rename_checked(
         &mut self,
         project_id: ProjectId,

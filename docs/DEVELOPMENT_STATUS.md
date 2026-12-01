@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Studio · Szenentitel nach Kapitelwechsel · 1. Dezember 2026.** Beim Umbenennen prüft SQLite den
+bisherigen Szenentitel und das angezeigte Kapitel in derselben Transaktion. Ist die Szene verschoben
+oder entfernt, lädt das Studio die lokale Gliederung zum Vergleich. Der Titelentwurf bleibt zum
+Bearbeiten und Kopieren offen. Für die betroffene Zeile ist Speichern gesperrt. Nach Abbrechen und
+Aktualisieren zeigt der Baum den aktuellen Stand.
+
 **Studio · Gleichzeitige Änderungen an der Gliederung · 1. Dezember 2026.** Weichen beim Verschieben
 die Geschwisterliste oder beim Löschen die bestätigten Daten ab, lädt das Studio die lokale
 Gliederung zum Vergleich. Ein weiterer Schreibauftrag erfordert eine neue Bedienaktion. Die

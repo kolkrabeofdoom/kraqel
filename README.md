@@ -177,7 +177,8 @@ wenn sie sehr würdevoll kompiliert.
 - Entprelltes, serialisiertes Autosave mit optimistischer Revisionsprüfung.
 - Bei konkurrierenden Änderungen an Titel, Reihenfolge oder Löschumfang lädt das Studio die lokale
   Gliederung zum Vergleich. Prüfe den neuen Stand, bevor du den Auftrag erneut auslöst. Eine in ein
-  anderes Kapitel verschobene Szene bleibt bei einem Löschversuch aus der alten Ansicht erhalten.
+  anderes Kapitel verschobene Szene ist vor Umbenennen und Löschen aus der alten Ansicht geschützt.
+  Einen offenen Titelentwurf kannst du vor dem Abbrechen aus dem Eingabefeld kopieren.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 

@@ -181,6 +181,7 @@ struct SaveSceneDraftCopyRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RenameDocumentRequest {
+    expected_parent_id: Option<String>,
     project_id: String,
     document_id: String,
     expected_title: String,
@@ -1017,6 +1018,18 @@ fn rename_document(
     state: State<'_, AppState>,
     request: CommandRequest<RenameDocumentRequest>,
 ) -> Result<CommandResponse<DocumentNode>, CommandError> {
+    if request.contract_version == 3 || request.payload.expected_parent_id.is_some() {
+        let id = request.request_id;
+        return versioned_editor_command(3, request, |payload| {
+            if payload.expected_parent_id.is_none() {
+                return Err(CommandError::invalid_request(
+                    id,
+                    "Eine Szenenumbenennung erfordert das geprüfte Kapitel.",
+                ));
+            }
+            rename_document_impl(&state, id, payload)
+        });
+    }
     require_current_contract(&request)?;
     let data = rename_document_impl(&state, request.request_id, request.payload)?;
     Ok(CommandResponse::current(request.request_id, data))
@@ -3054,14 +3067,25 @@ fn rename_document_impl(
     let mut opened = manager
         .open_project(project_id.to_string())
         .map_err(|error| map_project_error(request_id, &error))?;
-    DocumentRepository::new(opened.database_mut())
-        .rename(
+    let mut repository = DocumentRepository::new(opened.database_mut());
+    if let Some(parent) = request.expected_parent_id {
+        let chapter_id = parse_entity_id(request_id, &parent)?;
+        repository.rename_scene_in_chapter(
+            project_id,
+            document_id,
+            chapter_id,
+            &request.expected_title,
+            &request.title,
+        )
+    } else {
+        repository.rename(
             project_id,
             document_id,
             &request.expected_title,
             &request.title,
         )
-        .map_err(|error| map_document_error(request_id, &error))
+    }
+    .map_err(|error| map_document_error(request_id, &error))
 }
 
 #[allow(
@@ -5308,28 +5332,20 @@ mod tests {
         assert_eq!(second.node.title, format!("{} (Entwurf 2)", scene.title));
         assert_eq!(copy.node.revision, 0);
         assert_eq!(copy.node.id.to_string(), conflicting_request.copy_id);
-        assert_eq!(
-            receipts
-                .handle(
-                    state,
-                    REQUEST_ID,
-                    conflicting_request.clone(),
-                    Action::Confirm
-                )
-                .unwrap(),
-            copy
-        );
-        assert_eq!(
-            receipts
-                .handle(state, REQUEST_ID, conflicting_request.clone(), Action::Save)
-                .unwrap(),
-            copy
-        );
+        for action in [Action::Confirm, Action::Save] {
+            assert_eq!(
+                receipts
+                    .handle(state, REQUEST_ID, conflicting_request.clone(), action)
+                    .unwrap(),
+                copy
+            );
+        }
         check_unconfirmed_receipts(state, &receipts, &conflicting_request, scene.revision);
         super::rename_document_impl(
             state,
             REQUEST_ID,
             super::RenameDocumentRequest {
+                expected_parent_id: None,
                 project_id: conflicting_request.project_id.clone(),
                 document_id: conflicting_request.copy_id.clone(),
                 expected_title: copy.node.title,
@@ -5400,10 +5416,24 @@ mod tests {
             .find(|document| document.kind == kraqel_domain::DocumentKind::Scene)
             .expect("initial scene")
             .clone();
+        let stale_location = rename_document_impl(
+            &state,
+            REQUEST_ID,
+            RenameDocumentRequest {
+                expected_parent_id: Some(first_scene.id.to_string()),
+                project_id: workspace.project.id.to_string(),
+                document_id: first_scene.id.to_string(),
+                expected_title: first_scene.title.clone(),
+                title: "Falsches Kapitel".to_owned(),
+            },
+        )
+        .expect_err("scene must still belong to the reviewed chapter");
+        assert_eq!(stale_location.code, CommandErrorCode::Conflict);
         let renamed = rename_document_impl(
             &state,
             REQUEST_ID,
             RenameDocumentRequest {
+                expected_parent_id: Some(chapter.id.to_string()),
                 project_id: workspace.project.id.to_string(),
                 document_id: first_scene.id.to_string(),
                 expected_title: first_scene.title.clone(),
@@ -5416,6 +5446,7 @@ mod tests {
             &state,
             REQUEST_ID,
             RenameDocumentRequest {
+                expected_parent_id: None,
                 project_id: workspace.project.id.to_string(),
                 document_id: first_scene.id.to_string(),
                 expected_title: first_scene.title,

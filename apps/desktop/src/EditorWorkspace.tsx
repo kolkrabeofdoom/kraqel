@@ -115,6 +115,7 @@ type TrackTitleEditing = (id: EntityId, title: EditingTitle | null) => void;
 type StudioWorkspace = Workspace & {
   readonly outlineRead?: "pending" | "failed" | "sceneChanged" | "titleMoved";
   readonly blockedSceneId?: EntityId;
+  readonly misplacedTitleIds?: readonly EntityId[];
 };
 
 function includeCreatedNode(documents: readonly DocumentNode[], node: DocumentNode) {
@@ -216,20 +217,28 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       .then((documents) => {
         if (!active) return;
         const refreshedScene = currentScene && documents.find(({ id }) => id === currentScene.id);
-        const movesEditingTitle = [...editingTitles.current].some(
-          ([id, { parentId }]) =>
-            !documents.some((node) => node.id === id && node.parentId === parentId),
-        );
+        const misplacedTitleIds = [...editingTitles.current]
+          .filter(
+            ([id, { parentId }]) =>
+              !documents.some((node) => node.id === id && node.parentId === parentId),
+          )
+          .map(([id]) => id);
         setWorkspace((current) => {
           // Local acknowledgements invalidate this read and start a fresh one.
           if (current !== workspace) return current;
-          if (movesEditingTitle) return { ...current, outlineRead: "titleMoved" };
+          if (misplacedTitleIds.length)
+            return { ...current, outlineRead: "titleMoved", misplacedTitleIds };
           if (
             currentScene &&
             (!refreshedScene ||
               refreshedScene.revision !== (loadedRevision ?? currentScene.revision))
           ) {
-            return { ...current, outlineRead: "sceneChanged", blockedSceneId: currentScene.id };
+            return {
+              ...current,
+              outlineRead: "sceneChanged",
+              blockedSceneId: currentScene.id,
+              misplacedTitleIds,
+            };
           }
           return { project: current.project, documents };
         });
@@ -382,6 +391,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         projectId: workspace.project.id,
         documentId: node.id,
         expectedTitle: node.title,
+        ...(node.parentId === null ? {} : { expectedParentId: node.parentId }),
         title,
       });
       setWorkspace((current) => ({
@@ -396,7 +406,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       reportTreeFailure(
         cause,
         "Der Titel konnte nicht geändert werden. Prüfe den Manuskriptbaum.",
-        "Der gespeicherte Titel hat sich geändert. Prüfe deinen Titelentwurf.",
+        "Der Eintrag hat sich geändert. Prüfe deinen Titelentwurf und die Gliederung.",
       );
       return false;
     }
@@ -560,10 +570,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
             {workspace.outlineRead === "failed" && (
               <p role="alert">Der Manuskriptbaum konnte nicht aktualisiert werden.</p>
             )}
-            {workspace.outlineRead === "titleMoved" && (
+            {Boolean(workspace.misplacedTitleIds?.length) && (
               <p role="alert">
-                Ein Eintrag mit offenem Titelentwurf wurde verschoben oder entfernt. Schließe seine
-                Umbenennung ab, bevor du den Baum aktualisierst.
+                Ein Eintrag mit offenem Titelentwurf wurde verschoben oder entfernt. Du kannst den
+                Entwurf kopieren. Brich dann die Umbenennung ab und aktualisiere den Manuskriptbaum.
               </p>
             )}
             {workspace.outlineRead === "sceneChanged" && workspace.blockedSceneId === activeId ? (
@@ -588,7 +598,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   : "Manuskriptbaum aktualisieren"}
               </button>
             )}
-            {blockedTitleId && (
+            {blockedTitleId && !workspace.misplacedTitleIds?.includes(blockedTitleId) && (
               <p role="alert">Speichere den offenen Titelentwurf oder brich die Umbenennung ab.</p>
             )}
             <div role="tree" aria-label="Dokumentbaum" className="document-tree">
@@ -596,6 +606,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 <ChapterTree
                   key={chapter.id}
                   chapter={chapter}
+                  misplacedTitleIds={workspace.misplacedTitleIds}
                   activeId={activeId}
                   onSelect={(id) => void leaveIfSaved(() => setActiveId(id))}
                   onAddScene={addScene}
@@ -760,6 +771,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
 
 function ChapterTree({
   chapter,
+  misplacedTitleIds,
   activeId,
   onSelect,
   onAddScene,
@@ -776,6 +788,7 @@ function ChapterTree({
   onDelete,
 }: {
   readonly chapter: DocumentTreeNode;
+  readonly misplacedTitleIds: readonly EntityId[] | undefined;
   readonly activeId: EntityId | null;
   readonly onSelect: (id: EntityId) => void;
   readonly onAddScene: (chapterId: EntityId) => Promise<void>;
@@ -796,6 +809,7 @@ function ChapterTree({
       <div className="chapter-row">
         <TreeNodeLabel
           node={chapter}
+          locationChanged={misplacedTitleIds?.includes(chapter.id) === true}
           deleting={deletingId !== null}
           titleLocked={deletingId === chapter.id}
           childrenToDelete={chapter.children}
@@ -844,6 +858,7 @@ function ChapterTree({
           >
             <TreeNodeLabel
               node={scene}
+              locationChanged={misplacedTitleIds?.includes(scene.id) === true}
               deleting={deletingId !== null}
               titleLocked={deletingId === chapter.id || deletingId === scene.id}
               canMoveUp={!scenesMoving && index > 0}
@@ -864,6 +879,7 @@ function ChapterTree({
 
 function TreeNodeLabel({
   node,
+  locationChanged,
   deleting,
   titleLocked,
   childrenToDelete,
@@ -877,6 +893,7 @@ function TreeNodeLabel({
   onDelete,
 }: {
   readonly node: DocumentNode;
+  readonly locationChanged: boolean;
   readonly deleting: boolean;
   readonly titleLocked: boolean;
   readonly childrenToDelete?: readonly DocumentNode[];
@@ -919,7 +936,8 @@ function TreeNodeLabel({
 
   const titleChanged = draftTitle !== null && draftTitle.base !== node.title;
   const submitTitle = async () => {
-    if (titleLocked || savingTitle || titleChanged || !draftTitle?.value.trim()) return;
+    if (locationChanged || titleLocked || savingTitle || titleChanged || !draftTitle?.value.trim())
+      return;
     if (draftTitle.value === node.title) {
       finishRename();
       return;
@@ -976,7 +994,13 @@ function TreeNodeLabel({
         <button
           type="submit"
           className="compact"
-          disabled={titleLocked || savingTitle || titleChanged || !draftTitle.value.trim()}
+          disabled={
+            locationChanged ||
+            titleLocked ||
+            savingTitle ||
+            titleChanged ||
+            !draftTitle.value.trim()
+          }
         >
           Speichern
         </button>
