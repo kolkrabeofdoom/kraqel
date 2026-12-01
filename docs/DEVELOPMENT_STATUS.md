@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio · Unabhängige Manuskriptfassungen · 1. Dezember 2026.** Der Manuskriptbaum bietet die
+lokale Kopie einer Szene im bisherigen Kapitel oder eines ganzen Kapitels mit seinen geordneten
+Szenen. Die SQLite-Transaktion prüft die gewählte Vorlage samt Revisionen, Kapitelzugehörigkeit und
+gegebenenfalls Kindreihenfolge. Die neuen Einträge erhalten eigene Kennungen. Verknüpfungen bleiben
+beim Original. Geänderte Vorlagen erfordern eine neue Auswahl; der gewünschte Titel bleibt im
+Formular. Die bisherige Szene bleibt im Editor.
+
 **Studio · Kapitel einordnen · 1. Dezember 2026.** Unter dem Manuskriptbaum lassen sich Kapitel samt
 Szenen direkt vor ein anderes Kapitel oder ans Manuskriptende verschieben. Die Platzwahl verwendet
 die bei der Auswahl angezeigte Gliederung. Eine inzwischen geänderte Struktur erfordert eine neue

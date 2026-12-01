@@ -184,6 +184,10 @@ wenn sie sehr würdevoll kompiliert.
   Kapitels. Text und Rückgängig-Verlauf bleiben im offenen Editor erhalten.
 - Unter „Kapitel einordnen“ kannst du ein ganzes Kapitel samt Szenen vor ein anderes Kapitel oder
   ans Manuskriptende verschieben.
+- Unter „Manuskriptfassung anlegen“ kannst du einer unabhängigen Kopie einer Szene oder eines ganzen
+  Kapitels einen eigenen Titel geben. Eine Szenenfassung erscheint im selben Kapitel, eine
+  Kapitelfassung am Manuskriptende. Die Kopie enthält den gespeicherten Text samt Formatierung.
+  Verknüpfungen bleiben beim Original.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 

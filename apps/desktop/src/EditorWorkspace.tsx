@@ -1,3 +1,4 @@
+import { ManuscriptCopyForm, type CopySource } from "./ManuscriptCopyForm";
 import { DeleteConfirmation } from "./DeleteConfirmation";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -22,6 +23,7 @@ import {
 } from "react";
 import {
   createDocument,
+  duplicateManuscript,
   deleteDocument,
   importTextDocument,
   importDocxDocument,
@@ -138,7 +140,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [view, setView] = useState<WorkspaceView>("manuscript");
   const [docxChapter, setDocxChapter] = useState<EntityId | null>(null);
   const [movingParents, setMovingParents] = useState<readonly (EntityId | null)[]>([]);
-  const [relocating, setRelocating] = useState(false);
+  const [changingOutline, setChangingOutline] = useState(false);
   const [creatingChapter, setCreatingChapter] = useState(false);
   const [importing, setImporting] = useState(false);
   const [sceneNotice, setSceneNotice] = useState("");
@@ -464,8 +466,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     outline: readonly DocumentNode[],
     targetIndex: number,
   ) => {
-    if (relocating || (scene && titleBlocksRemoval(scene.id))) return;
-    setRelocating(true);
+    if (changingOutline || (scene && titleBlocksRemoval(scene.id))) return;
+    setChangingOutline(true);
     setSceneNotice("");
     try {
       if (scene) {
@@ -487,7 +489,38 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       );
     } finally {
       requestOutline();
-      setRelocating(false);
+      setChangingOutline(false);
+    }
+  };
+
+  const copyManuscript = async ({ source, children, parent }: CopySource, title: string) => {
+    if (changingOutline || sceneRequest.current || titleBlocksRemoval(source.id))
+      return "blocked" as const;
+    sceneRequest.current = true;
+    setChangingOutline(true);
+    setSceneNotice("");
+    try {
+      if (
+        (source.id === activeId || children.some(({ id }) => id === activeId)) &&
+        !(await mayLeave())
+      )
+        return "blocked" as const;
+      const copy = await duplicateManuscript(workspace.project.id, source, children, parent, title);
+      setError(null);
+      setSceneNotice(`Die Fassung „${copy.title}“ wurde angelegt.`);
+      requestOutline();
+      return "saved" as const;
+    } catch (cause) {
+      setError(
+        cause instanceof KraqelCommandError && cause.code === "CONFLICT"
+          ? "Die Vorlage hat sich geändert. Prüfe den Manuskriptbaum und wähle die Vorlage erneut."
+          : "Die Anlage der Fassung konnte nicht bestätigt werden. Prüfe den Manuskriptbaum vor einem weiteren Versuch.",
+      );
+      requestOutline();
+      return "review" as const;
+    } finally {
+      sceneRequest.current = false;
+      setChangingOutline(false);
     }
   };
 
@@ -544,7 +577,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     chapters: tree,
     outline: workspace.documents,
     disabled:
-      relocating ||
+      changingOutline ||
       deleting ||
       importing ||
       creatingChapter ||
@@ -556,7 +589,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
 
   return (
     <main className="workspace-shell">
-      <header className="workspace-header" inert={relocating}>
+      <header className="workspace-header" inert={changingOutline}>
         <div className="workspace-title-row">
           <div className="workspace-identity">
             <span className="eyebrow">Lokales Projekt</span>
@@ -606,7 +639,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           <aside
             className="document-sidebar"
             aria-label="Kapitel und Szenen"
-            aria-busy={relocating}
+            aria-busy={changingOutline}
           >
             <div className="sidebar-heading">
               <h2 ref={outlineHeading} tabIndex={-1}>
@@ -615,7 +648,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
               <button
                 type="button"
                 className="compact"
-                disabled={creatingChapter || relocating}
+                disabled={creatingChapter || changingOutline}
                 onClick={() => void addChapter()}
               >
                 + Kapitel
@@ -655,7 +688,12 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
             {blockedTitleId && !workspace.misplacedTitleIds?.includes(blockedTitleId) && (
               <p role="alert">Speichere den offenen Titelentwurf oder brich die Umbenennung ab.</p>
             )}
-            <div inert={relocating} role="tree" aria-label="Dokumentbaum" className="document-tree">
+            <div
+              inert={changingOutline}
+              role="tree"
+              aria-label="Dokumentbaum"
+              className="document-tree"
+            >
               {tree.map((chapter, index) => (
                 <ChapterTree
                   key={chapter.id}
@@ -690,6 +728,17 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
               <details className="chapter-position">
                 <summary>Kapitel einordnen</summary>
                 <OutlinePositionChoice {...positionChoiceProps} />
+              </details>
+            )}
+            {tree.length > 0 && (
+              <details className="chapter-position">
+                <summary>Manuskriptfassung anlegen</summary>
+                <ManuscriptCopyForm
+                  chapters={tree}
+                  documents={workspace.documents}
+                  disabled={positionChoiceProps.disabled}
+                  onCopy={copyManuscript}
+                />
               </details>
             )}
           </aside>

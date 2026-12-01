@@ -404,6 +404,17 @@ export async function reorderDocuments(input: ReorderDocumentsInput): Promise<vo
   await callCommand<ReorderDocumentsInput, null>("reorder_documents", input);
 }
 
+export async function duplicateManuscript(
+  projectId: ProjectId,
+  source: DocumentNode,
+  children: readonly DocumentNode[],
+  parent: DocumentNode | null,
+  title: string,
+): Promise<DocumentNode> {
+  const payload = { projectId, source, children, parent, title };
+  return (await callCommand<typeof payload, DocumentNode>("duplicate_manuscript", payload)).data;
+}
+
 export async function moveChapterToPosition(
   projectId: ProjectId,
   chapterId: EntityId,

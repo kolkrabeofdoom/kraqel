@@ -393,6 +393,47 @@ test("Konkurrierende Strukturänderungen verlangen eine neue Auswahl und Löschb
   await expect(scenes).toHaveCount(0);
 });
 
+test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kopie getrennt bearbeiten", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Projektname").fill("Variantenwerkstatt");
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  const editor = page.getByRole("textbox", { name: "Text von Szene 1", exact: true });
+  await editor.fill("Das ursprüngliche Ende.");
+  await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible();
+  await page.getByText("Manuskriptfassung anlegen", { exact: true }).click();
+  const source = page.getByRole("combobox", { name: "Vorlage", exact: true });
+  const title = page.getByRole("textbox", { name: "Titel der Fassung", exact: true });
+  const create = page.getByRole("button", { name: "Fassung anlegen", exact: true });
+  await source.selectOption({ label: "Kapitel 1" });
+  await title.fill("Alternatives Ende");
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: /Variantenwerkstatt.*Öffnen/ }).click();
+  await other.getByRole("button", { name: "Neue Szene in Kapitel 1" }).click();
+  await expect(other.locator(".scene-button")).toHaveCount(2);
+  await create.click();
+  const chapters = page.locator(".tree-chapter");
+  await expect(chapters.first().locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
+  await expect(chapters).toHaveCount(1);
+  await source.selectOption({ label: "Kapitel 1" });
+  await title.fill("Alternatives Ende");
+  await create.click();
+  await expect(chapters).toHaveCount(2);
+  const copied = chapters.filter({
+    has: page.getByRole("button", { name: "Neue Szene in Alternatives Ende", exact: true }),
+  });
+  await expect(copied.locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
+  await copied.getByRole("button", { name: "Szene 1", exact: true }).click();
+  await expect(editor).toHaveText("Das ursprüngliche Ende.");
+  await editor.fill("Ein anderes Ende.");
+  await chapters.first().getByRole("button", { name: "Szene 1", exact: true }).click();
+  await expect(editor).toHaveText("Das ursprüngliche Ende.");
+  await copied.getByRole("button", { name: "Szene 1", exact: true }).click();
+  await expect(editor).toHaveText("Ein anderes Ende.");
+});
+
 test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({
   page,
 }) => {

@@ -417,6 +417,58 @@ function execute(
       return workspace(findProject(state, payload.projectId)).documents;
     case "open_workspace":
       return workspace(findProject(state, payload.projectId));
+    case "duplicate_manuscript": {
+      const current = findProject(state, payload.projectId);
+      const source = payload.source as DocumentNode;
+      const parent = payload.parent as DocumentNode | null;
+      const children = payload.children as DocumentNode[];
+      const title = String(payload.title).trim();
+      const original = current.documents.find(({ node }) => node.id === source.id);
+      const sources = current.documents
+        .filter(({ node }) => node.parentId === source.id)
+        .sort((a, b) => a.node.position - b.node.position);
+      const matches = (stored: DocumentNode | undefined, reviewed: DocumentNode) =>
+        stored?.id === reviewed.id &&
+        stored.projectId === reviewed.projectId &&
+        stored.parentId === reviewed.parentId &&
+        stored.kind === reviewed.kind &&
+        stored.title === reviewed.title &&
+        stored.position === reviewed.position &&
+        stored.revision === reviewed.revision;
+      if (
+        !title ||
+        !original ||
+        !matches(original.node, source) ||
+        (parent
+          ? source.kind !== "scene" ||
+            parent.kind !== "chapter" ||
+            source.parentId !== parent.id ||
+            !matches(current.documents.find(({ node }) => node.id === parent.id)?.node, parent)
+          : source.kind !== "chapter" || source.parentId !== null) ||
+        sources.length !== children.length ||
+        children.some((child, i) => !matches(sources[i]?.node, child))
+      ) {
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Copy source changed",
+          retryable: false,
+        };
+      }
+      const copy = (stored: StoredDocument, parentId: DocumentNode["parentId"], name: string) => {
+        const position = current.documents.filter(({ node }) => node.parentId === parentId).length;
+        const node = newNode(current.project.id, parentId, stored.node.kind, name, position);
+        current.documents.push({ ...structuredClone(stored), node });
+        if (node.kind === "scene")
+          current.plotCards.push(newPlotCard(node, current.plotCards.length));
+        return node;
+      };
+      const result = copy(original, source.parentId, title);
+      for (const child of sources) copy(child, result.id, child.node.title);
+      writeState(state);
+      return result;
+    }
     case "create_document": {
       const current = findProject(state, payload.projectId);
       const parentId = (payload.parentId ?? null) as DocumentNode["parentId"];
