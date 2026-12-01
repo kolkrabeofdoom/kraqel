@@ -1,5 +1,10 @@
 # Entwicklungsstatus
 
+**Studio · Kapitel einordnen · 1. Dezember 2026.** Unter dem Manuskriptbaum lassen sich Kapitel samt
+Szenen direkt vor ein anderes Kapitel oder ans Manuskriptende verschieben. Die Platzwahl verwendet
+die bei der Auswahl angezeigte Gliederung. Eine inzwischen geänderte Struktur erfordert eine neue
+Auswahl. Die offene Szene bleibt im Editor.
+
 **Studio · Zielposition der offenen Szene · 1. Dezember 2026.** Der Manuskriptbaum bietet beim
 Verschieben die endgültige Position im eigenen oder einem anderen Kapitel an. Die Auswahl zeigt die
 nachfolgende Szene oder das Kapitelende. SQLite prüft die bei der Zielauswahl angezeigte Gliederung

@@ -29,6 +29,7 @@ import {
   loadDocument,
   renameDocument,
   moveSceneToChapter,
+  moveChapterToPosition,
   readManuscriptOutline,
   reorderDocuments,
   saveDocument,
@@ -457,25 +458,31 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     }
   };
 
-  const relocateScene = async (
-    scene: DocumentNode,
-    target: DocumentNode,
+  const applyPosition = async (
+    scene: DocumentNode | undefined,
+    chapter: DocumentNode,
     outline: readonly DocumentNode[],
     targetIndex: number,
   ) => {
-    if (relocating || titleBlocksRemoval(scene.id)) return;
+    if (relocating || (scene && titleBlocksRemoval(scene.id))) return;
     setRelocating(true);
     setSceneNotice("");
     try {
-      await moveSceneToChapter(workspace.project.id, scene.id, target.id, outline, targetIndex);
+      if (scene) {
+        await moveSceneToChapter(workspace.project.id, scene.id, chapter.id, outline, targetIndex);
+      } else {
+        await moveChapterToPosition(workspace.project.id, chapter.id, targetIndex, outline);
+      }
       setError(null);
       setSceneNotice(
-        `„${scene.title || "Ohne Titel"}“ steht jetzt an Position ${targetIndex + 1} in „${target.title || "Ohne Titel"}“.`,
+        scene
+          ? `„${scene.title || "Ohne Titel"}“ steht jetzt an Position ${targetIndex + 1} in „${chapter.title || "Ohne Titel"}“.`
+          : `„${chapter.title || "Ohne Titel"}“ steht jetzt an Kapitelposition ${targetIndex + 1}.`,
       );
     } catch (cause) {
       setError(
         cause instanceof KraqelCommandError && cause.code === "CONFLICT"
-          ? "Die Gliederung hat sich geändert. Prüfe den Baum und wähle das Zielkapitel erneut."
+          ? "Die Gliederung hat sich geändert. Prüfe den Baum und wähle die Position erneut."
           : "Die Verschiebung konnte nicht bestätigt werden. Prüfe den Manuskriptbaum.",
       );
     } finally {
@@ -532,6 +539,20 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       current?.node.id === id ? { ...current, node: { ...current.node, revision } } : current,
     );
   }, []);
+
+  const positionChoiceProps = {
+    chapters: tree,
+    outline: workspace.documents,
+    disabled:
+      relocating ||
+      deleting ||
+      importing ||
+      creatingChapter ||
+      movingParents.length > 0 ||
+      docxChapter !== null ||
+      workspace.outlineRead !== undefined,
+    onMove: applyPosition,
+  };
 
   return (
     <main className="workspace-shell">
@@ -659,23 +680,18 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
             </div>
             {activeOutlineNode?.kind === "scene" &&
               (tree.length > 1 || (tree[0]?.children.length ?? 0) > 1) && (
-                <SceneChapterChoice
+                <OutlinePositionChoice
                   key={`${activeOutlineNode.id}:${activeOutlineNode.parentId}`}
                   scene={activeOutlineNode}
-                  chapters={tree}
-                  outline={workspace.documents}
-                  disabled={
-                    relocating ||
-                    deleting ||
-                    importing ||
-                    creatingChapter ||
-                    movingParents.length > 0 ||
-                    docxChapter !== null ||
-                    workspace.outlineRead !== undefined
-                  }
-                  onMove={relocateScene}
+                  {...positionChoiceProps}
                 />
               )}
+            {tree.length > 1 && (
+              <details className="chapter-position">
+                <summary>Kapitel einordnen</summary>
+                <OutlinePositionChoice {...positionChoiceProps} />
+              </details>
+            )}
           </aside>
 
           <section className="editor-panel" inert={deleting}>
@@ -821,26 +837,28 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   );
 }
 
-function SceneChapterChoice({
+function OutlinePositionChoice({
   scene,
   chapters,
   outline,
   disabled,
   onMove,
 }: {
-  readonly scene: DocumentNode;
+  readonly scene?: DocumentNode;
   readonly chapters: readonly DocumentTreeNode[];
   readonly outline: readonly DocumentNode[];
   readonly disabled: boolean;
   readonly onMove: (
-    scene: DocumentNode,
+    scene: DocumentNode | undefined,
     target: DocumentNode,
     outline: readonly DocumentNode[],
     targetIndex: number,
   ) => Promise<void>;
 }) {
   const [choice, setChoice] = useState<{
-    target: DocumentTreeNode;
+    target: DocumentNode;
+    neighbors: readonly DocumentNode[];
+    previousIndex: number;
     outline: readonly DocumentNode[];
     index: number;
   } | null>(null);
@@ -852,11 +870,10 @@ function SceneChapterChoice({
     chapterNames.add(name);
   }
   const destinations = chapters.filter(
-    (chapter) => chapter.id !== scene.parentId || chapter.children.length > 1,
+    (chapter) => !scene || chapter.id !== scene.parentId || chapter.children.length > 1,
   );
   const selected = choice && destinations.some(({ id }) => id === choice.target.id) ? choice : null;
-  const neighbors = selected?.target.children.filter(({ id }) => id !== scene.id) ?? [];
-  const unchanged = selected?.target.children[selected.index]?.id === scene.id;
+  const unchanged = selected !== null && selected.previousIndex === selected.index;
   return (
     <form
       className="scene-chapter-choice"
@@ -868,7 +885,7 @@ function SceneChapterChoice({
       }}
     >
       <label>
-        Zielkapitel für {scene.title || "Ohne Titel"}
+        {scene ? `Zielkapitel für ${scene.title || "Ohne Titel"}` : "Kapitel auswählen"}
         <select
           disabled={disabled}
           value={selected?.target.id ?? ""}
@@ -878,11 +895,15 @@ function SceneChapterChoice({
               setChoice(null);
               return;
             }
-            const previousIndex = target.children.findIndex(({ id }) => id === scene.id);
+            const siblings = scene ? target.children : chapters;
+            const movingId = scene?.id ?? target.id;
+            const previousIndex = siblings.findIndex(({ id }) => id === movingId);
             setChoice({
               target,
               outline,
-              index: previousIndex < 0 ? target.children.length : previousIndex,
+              previousIndex,
+              neighbors: siblings.filter(({ id }) => id !== movingId),
+              index: previousIndex < 0 ? siblings.length : previousIndex,
             });
           }}
         >
@@ -899,18 +920,20 @@ function SceneChapterChoice({
       </label>
       {selected && (
         <label>
-          Zielposition
+          {scene ? "Zielposition" : "Kapitelposition"}
           <select
             disabled={disabled}
             value={selected.index}
             onChange={(event) => setChoice({ ...selected, index: Number(event.target.value) })}
           >
-            {neighbors.map((node, index) => (
+            {selected.neighbors.map((node, index) => (
               <option key={node.id} value={index}>
                 {index + 1} · vor {node.title || "Ohne Titel"}
               </option>
             ))}
-            <option value={neighbors.length}>{neighbors.length + 1} · Am Kapitelende</option>
+            <option value={selected.neighbors.length}>
+              {selected.neighbors.length + 1} · {scene ? "Am Kapitelende" : "Am Manuskriptende"}
+            </option>
           </select>
         </label>
       )}
@@ -919,7 +942,7 @@ function SceneChapterChoice({
         className="compact secondary"
         disabled={disabled || !selected || unchanged}
       >
-        Szene verschieben
+        {scene ? "Szene verschieben" : "Kapitel verschieben"}
       </button>
     </form>
   );

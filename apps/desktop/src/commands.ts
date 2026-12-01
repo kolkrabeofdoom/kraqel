@@ -404,6 +404,16 @@ export async function reorderDocuments(input: ReorderDocumentsInput): Promise<vo
   await callCommand<ReorderDocumentsInput, null>("reorder_documents", input);
 }
 
+export async function moveChapterToPosition(
+  projectId: ProjectId,
+  chapterId: EntityId,
+  targetIndex: number,
+  expectedOutline: readonly DocumentNode[],
+): Promise<void> {
+  const payload = { projectId, chapterId, targetIndex, expectedOutline };
+  await callCommand<typeof payload, null>("move_chapter_to_position", payload);
+}
+
 export async function moveSceneToChapter(
   projectId: ProjectId,
   documentId: EntityId,

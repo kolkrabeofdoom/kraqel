@@ -182,6 +182,8 @@ wenn sie sehr würdevoll kompiliert.
 - Unter dem Manuskriptbaum lassen sich Zielkapitel und Zielposition der offenen Szene wählen. Du
   kannst sie vor einer bestimmten Szene oder am Kapitelende einordnen, auch innerhalb desselben
   Kapitels. Text und Rückgängig-Verlauf bleiben im offenen Editor erhalten.
+- Unter „Kapitel einordnen“ kannst du ein ganzes Kapitel samt Szenen vor ein anderes Kapitel oder
+  ans Manuskriptende verschieben.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 

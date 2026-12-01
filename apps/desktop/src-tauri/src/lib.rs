@@ -199,6 +199,15 @@ struct ReorderDocumentsRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct MoveChapterToPositionRequest {
+    project_id: ProjectId,
+    chapter_id: EntityId,
+    target_index: usize,
+    expected_outline: Vec<DocumentNode>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MoveSceneToChapterRequest {
     project_id: ProjectId,
     document_id: EntityId,
@@ -418,7 +427,7 @@ struct DeleteStoryRelationRequest {
 #[serde(rename_all = "camelCase")]
 #[allow(
     clippy::struct_field_names,
-    reason = "Feldnamen spiegeln den öffentlichen IPC-Vertrag"
+    reason = "Feldnamen spiegeln den ÃƒÂ¶ffentlichen IPC-Vertrag"
 )]
 struct LinkStoryEntityRequest {
     project_id: String,
@@ -495,7 +504,7 @@ struct EventRequest {
 #[serde(rename_all = "camelCase")]
 #[allow(
     clippy::struct_field_names,
-    reason = "Feldnamen spiegeln den öffentlichen IPC-Vertrag"
+    reason = "Feldnamen spiegeln den ÃƒÂ¶ffentlichen IPC-Vertrag"
 )]
 struct EventLinkRequest {
     project_id: String,
@@ -635,7 +644,7 @@ struct VersionControlDiffResponse {
 #[tauri::command]
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "Tauri übergibt deserialisierte Command-Argumente im Besitz des Handlers"
+    reason = "Tauri ÃƒÂ¼bergibt deserialisierte Command-Argumente im Besitz des Handlers"
 )]
 fn application_status(
     request: CommandRequest<ApplicationStatusRequest>,
@@ -709,7 +718,7 @@ fn delete_project(
     if !request.payload.confirmed {
         return Err(CommandError::invalid_request(
             request.request_id,
-            "Das Löschen des Projekts wurde nicht bestätigt.",
+            "Das LÃƒÂ¶schen des Projekts wurde nicht bestÃƒÂ¤tigt.",
         ));
     }
     delete_project_impl(&state, request.request_id, &request.payload.project_id)?;
@@ -752,7 +761,7 @@ async fn import_snapshot_project(
     let path = selected.into_path().map_err(|_| {
         CommandError::invalid_request(
             request.request_id,
-            "Die ausgewählte Archivdatei ist nicht lokal lesbar.",
+            "Die ausgewÃƒÂ¤hlte Archivdatei ist nicht lokal lesbar.",
         )
     })?;
     let data = import_snapshot_project_file_impl(&state, request.request_id, &path)?;
@@ -778,7 +787,7 @@ async fn import_docx_project(
     let path = selected.into_path().map_err(|_| {
         CommandError::invalid_request(
             request.request_id,
-            "Die ausgewählte Manuskriptdatei ist nicht lokal lesbar.",
+            "Die ausgewÃƒÂ¤hlte Manuskriptdatei ist nicht lokal lesbar.",
         )
     })?;
     let data = import_docx_project_file_impl(&state, request.request_id, &path)?;
@@ -872,7 +881,7 @@ async fn import_text_document(
     let path = selected.into_path().map_err(|_| {
         CommandError::invalid_request(
             request.request_id,
-            "Die ausgewählte Textdatei ist nicht lokal lesbar.",
+            "Die ausgewÃƒÂ¤hlte Textdatei ist nicht lokal lesbar.",
         )
     })?;
     let data = import_text_document_file_impl(
@@ -907,7 +916,7 @@ async fn import_docx_document(
     let path = selected.into_path().map_err(|_| {
         CommandError::invalid_request(
             request.request_id,
-            "Das ausgewählte DOCX-Dokument ist nicht lokal lesbar.",
+            "Das ausgewÃƒÂ¤hlte DOCX-Dokument ist nicht lokal lesbar.",
         )
     })?;
     let data = import_docx_document_file_impl(
@@ -1034,7 +1043,7 @@ fn rename_document(
             if payload.expected_parent_id.is_none() {
                 return Err(CommandError::invalid_request(
                     id,
-                    "Eine Szenenumbenennung erfordert das geprüfte Kapitel.",
+                    "Eine Szenenumbenennung erfordert das geprÃƒÂ¼fte Kapitel.",
                 ));
             }
             rename_document_impl(&state, id, payload)
@@ -1056,6 +1065,20 @@ fn reorder_documents(
 ) -> Result<CommandResponse<()>, CommandError> {
     require_current_contract(&request)?;
     reorder_documents_impl(&state, request.request_id, request.payload)?;
+    Ok(CommandResponse::current(request.request_id, ()))
+}
+
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri besitzt Command-Argumente"
+)]
+fn move_chapter_to_position(
+    state: State<'_, AppState>,
+    request: CommandRequest<MoveChapterToPositionRequest>,
+) -> Result<CommandResponse<()>, CommandError> {
+    require_current_contract(&request)?;
+    move_chapter_to_position_impl(&state, request.request_id, request.payload)?;
     Ok(CommandResponse::current(request.request_id, ()))
 }
 
@@ -1100,7 +1123,7 @@ fn delete_document(
             {
                 return Err(CommandError::invalid_request(
                     id,
-                    "Eine Szenenlöschung erfordert das geprüfte Kapitel.",
+                    "Eine SzenenlÃƒÂ¶schung erfordert das geprÃƒÂ¼fte Kapitel.",
                 ));
             }
             delete_document_impl(&state, id, payload)
@@ -1895,7 +1918,7 @@ fn reorder_plot_cards(
     if request.payload.parent_id.is_some() {
         return Err(CommandError::invalid_request(
             request.request_id,
-            "Die Kartenreihenfolge ist ungültig.",
+            "Die Kartenreihenfolge ist ungÃƒÂ¼ltig.",
         ));
     }
     let ids = parse_entity_ids(request.request_id, &request.payload.ordered_ids)?;
@@ -2262,8 +2285,8 @@ async fn review_scene_conflict(
             .ok_or_else(|| CommandError::internal(request_id))?
             .to_owned();
         let outcome = tauri::async_runtime::spawn_blocking(move || {
-            let confirmed = app.dialog().message("Beide vollständigen Szenenfassungen im isolierten Windows-Fenster anzeigen? Bei Wahl der externen Fassung wird eine separate Arbeitskopie vorbereitet.")
-                .title("Szenenvergleich öffnen")
+            let confirmed = app.dialog().message("Beide vollstÃƒÂ¤ndigen Szenenfassungen im isolierten Windows-Fenster anzeigen? Bei Wahl der externen Fassung wird eine separate Arbeitskopie vorbereitet.")
+                .title("Szenenvergleich ÃƒÂ¶ffnen")
                 .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
                 .blocking_show();
             if !confirmed {
@@ -2432,7 +2455,7 @@ async fn export_project_archive(
     let mut path = selected.into_path().map_err(|_| {
         CommandError::invalid_request(
             request.request_id,
-            "Das ausgewählte Exportziel ist nicht lokal beschreibbar.",
+            "Das ausgewÃƒÂ¤hlte Exportziel ist nicht lokal beschreibbar.",
         )
     })?;
     if path.extension().is_none() {
@@ -2557,7 +2580,7 @@ fn delete_project_impl(
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn create_project_impl(
     state: &AppState,
@@ -2567,7 +2590,7 @@ fn create_project_impl(
     if !is_valid_project_name(&request.name) {
         return Err(CommandError::invalid_request(
             request_id,
-            "Der Projektname ist ungültig.",
+            "Der Projektname ist ungÃƒÂ¼ltig.",
         ));
     }
     let project = Project {
@@ -2624,7 +2647,7 @@ fn import_docx_project_file_impl(
     let manager = manager(state, request_id)?;
     let opened = docx_roundtrip::import_file(&manager, path)
         .map_err(|_| CommandError::invalid_request(request_id,
-            "Das DOCX-Manuskript ist ungültig, nicht unterstützt oder überschreitet die Importgrenzen."))?;
+            "Das DOCX-Manuskript ist ungÃƒÂ¼ltig, nicht unterstÃƒÂ¼tzt oder ÃƒÂ¼berschreitet die Importgrenzen."))?;
     let project_id = opened
         .directory()
         .file_name()
@@ -2652,7 +2675,7 @@ fn export_project_archive_file_impl(
     let file_name = destination
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| CommandError::invalid_request(request_id, "Der Dateiname ist ungültig."))?
+        .ok_or_else(|| CommandError::invalid_request(request_id, "Der Dateiname ist ungÃƒÂ¼ltig."))?
         .to_owned();
     Ok(ProjectArchiveExportResponse {
         file_name,
@@ -2715,7 +2738,7 @@ fn workspace_metadata(
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn create_document_impl(
     state: &AppState,
@@ -2749,7 +2772,7 @@ fn import_text_document_file_impl(
     let (title, content) = read_text_import(path).map_err(|()| {
         CommandError::invalid_request(
             request_id,
-            "Die Textdatei konnte nicht importiert werden. Unterstützt werden unverknüpfte UTF-8-Dateien bis 2 MiB.",
+            "Die Textdatei konnte nicht importiert werden. UnterstÃƒÂ¼tzt werden unverknÃƒÂ¼pfte UTF-8-Dateien bis 2 MiB.",
         )
     })?;
     let manager = manager(state, request_id)?;
@@ -2771,7 +2794,7 @@ fn import_docx_document_file_impl(
     let project_id = parse_project_id(request_id, project_id)?;
     let parent_id = parse_entity_id(request_id, parent_id)?;
     let (title, content) = docx_import::read_file(path).map_err(|()| CommandError::invalid_request(request_id,
-        "Das DOCX-Dokument konnte nicht importiert werden. Es ist beschädigt, zu groß oder enthält nicht unterstützte Inhalte."))?;
+        "Das DOCX-Dokument konnte nicht importiert werden. Es ist beschÃƒÂ¤digt, zu groÃƒÅ¸ oder enthÃƒÂ¤lt nicht unterstÃƒÂ¼tzte Inhalte."))?;
     let manager = manager(state, request_id)?;
     let mut opened = manager
         .open_project(project_id.to_string())
@@ -2877,7 +2900,7 @@ fn plain_text_document(text: &str) -> serde_json::Value {
 
 #[allow(
     clippy::too_many_lines,
-    reason = "Der bewusst kleine Blockparser bleibt als zusammenhängende Grammatik überprüfbar"
+    reason = "Der bewusst kleine Blockparser bleibt als zusammenhÃƒÂ¤ngende Grammatik ÃƒÂ¼berprÃƒÂ¼fbar"
 )]
 fn markdown_document(text: &str) -> serde_json::Value {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
@@ -3003,7 +3026,7 @@ fn ordered_markdown_item(line: &str) -> Option<(usize, &str)> {
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn load_document_impl(
     state: &AppState,
@@ -3028,7 +3051,7 @@ fn load_document_impl(
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn save_document_impl(
     state: &AppState,
@@ -3038,7 +3061,7 @@ fn save_document_impl(
     if request.content.version != EDITOR_DOCUMENT_VERSION {
         return Err(CommandError::invalid_request(
             request_id,
-            "Die Editor-Dokumentversion wird nicht unterstützt.",
+            "Die Editor-Dokumentversion wird nicht unterstÃƒÂ¼tzt.",
         ));
     }
     persist_scene(state, request_id, request, SceneWriter::Prose)
@@ -3052,7 +3075,7 @@ enum SceneWriter {
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn persist_scene(
     state: &AppState,
@@ -3087,7 +3110,7 @@ fn persist_scene(
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn rename_document_impl(
     state: &AppState,
@@ -3123,7 +3146,7 @@ fn rename_document_impl(
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn reorder_documents_impl(
     state: &AppState,
@@ -3147,35 +3170,72 @@ fn reorder_documents_impl(
         .map_err(|error| map_document_error(request_id, &error))
 }
 
+fn move_chapter_to_position_impl(
+    state: &AppState,
+    request_id: uuid::Uuid,
+    request: MoveChapterToPositionRequest,
+) -> Result<(), CommandError> {
+    // The transaction compares these reviewed kinds and parents with the stored outline.
+    if !request.expected_outline.iter().any(|node| {
+        node.id == request.chapter_id
+            && node.kind == kraqel_domain::DocumentKind::Chapter
+            && node.parent_id.is_none()
+    }) {
+        return Err(CommandError::invalid_request(
+            request_id,
+            "WÃƒÂ¤hle ein Kapitel der geprÃƒÂ¼ften Gliederung.",
+        ));
+    }
+    move_reviewed_outline_node(
+        state,
+        request_id,
+        request.project_id,
+        request.expected_outline,
+        request.chapter_id,
+        OutlineMove::AtIndex(request.target_index),
+    )
+}
+
 fn move_scene_to_chapter_impl(
     state: &AppState,
     request_id: uuid::Uuid,
-    mut request: MoveSceneToChapterRequest,
+    request: MoveSceneToChapterRequest,
 ) -> Result<(), CommandError> {
-    // The Studio can append acknowledged nodes locally. Match the repository's order
-    // using their reviewed positions, independent of array insertion order.
-    request
-        .expected_outline
-        .sort_unstable_by_key(|node| (node.parent_id, node.position, node.id));
+    let direction = match request.target_index {
+        Some(index) => OutlineMove::IntoChapterAt(request.target_chapter_id, index),
+        None => OutlineMove::AppendToChapter(request.target_chapter_id),
+    };
+    move_reviewed_outline_node(
+        state,
+        request_id,
+        request.project_id,
+        request.expected_outline,
+        request.document_id,
+        direction,
+    )
+}
+
+fn move_reviewed_outline_node(
+    state: &AppState,
+    request_id: uuid::Uuid,
+    project_id: ProjectId,
+    mut outline: Vec<DocumentNode>,
+    selected: EntityId,
+    direction: OutlineMove,
+) -> Result<(), CommandError> {
+    // Locally appended nodes need not be in the repository's canonical array order.
+    outline.sort_unstable_by_key(|node| (node.parent_id, node.position, node.id));
     let mut opened = manager(state, request_id)?
-        .open_project(request.project_id.to_string())
+        .open_project(project_id.to_string())
         .map_err(|error| map_project_error(request_id, &error))?;
     DocumentRepository::new(opened.database_mut())
-        .move_in_outline(
-            request.project_id,
-            &request.expected_outline,
-            request.document_id,
-            match request.target_index {
-                Some(index) => OutlineMove::IntoChapterAt(request.target_chapter_id, index),
-                None => OutlineMove::AppendToChapter(request.target_chapter_id),
-            },
-        )
+        .move_in_outline(project_id, &outline, selected, direction)
         .map_err(|error| map_document_error(request_id, &error))
 }
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "DTO wird an der Servicegrenze übernommen"
+    reason = "DTO wird an der Servicegrenze ÃƒÂ¼bernommen"
 )]
 fn delete_document_impl(
     state: &AppState,
@@ -3399,7 +3459,7 @@ fn preview_ai_context_impl(
     {
         return Err(CommandError::invalid_request(
             request_id,
-            "Das ausgewählte Modell ist ungültig.",
+            "Das ausgewÃƒÂ¤hlte Modell ist ungÃƒÂ¼ltig.",
         ));
     }
     let descriptor = if request.provider_id == kraqel_ai_service::OLLAMA_PROVIDER_ID {
@@ -3461,7 +3521,7 @@ fn prepare_text_generation(
         ));
     }
     let release_id = uuid::Uuid::parse_str(&request.release_id).map_err(|_| {
-        CommandError::invalid_request(request_id, "Die Kontextfreigabe ist ungültig.")
+        CommandError::invalid_request(request_id, "Die Kontextfreigabe ist ungÃƒÂ¼ltig.")
     })?;
     let release = state
         .ai_releases
@@ -3520,7 +3580,7 @@ fn load_ai_scene(
     if stored.node.kind != DocumentKind::Scene {
         return Err(CommandError::invalid_request(
             request_id,
-            "Nur Szenen können als Textkontext freigegeben werden.",
+            "Nur Szenen kÃƒÂ¶nnen als Textkontext freigegeben werden.",
         ));
     }
     Ok(stored)
@@ -3534,7 +3594,7 @@ fn review_text_suggestion_impl(
     if request.proposed_text.len() > 2 * 1024 * 1024 {
         return Err(CommandError::invalid_request(
             request_id,
-            "Der Textvorschlag ist zu groß.",
+            "Der Textvorschlag ist zu groÃƒÅ¸.",
         ));
     }
     let stored = load_ai_scene(state, request_id, &request.project_id, &request.document_id)?;
@@ -4056,7 +4116,7 @@ fn write_story_entity_impl(
     let mut repository = StoryBibleRepository::new(opened.database_mut());
     let result = if updating {
         let entity_id = request.entity_id.as_deref().ok_or_else(|| {
-            CommandError::invalid_request(request_id, "Die Entitätskennung fehlt.")
+            CommandError::invalid_request(request_id, "Die EntitÃƒÂ¤tskennung fehlt.")
         })?;
         repository.update_entity(
             project_id,
@@ -4069,7 +4129,7 @@ fn write_story_entity_impl(
         if request.entity_id.is_some() {
             return Err(CommandError::invalid_request(
                 request_id,
-                "Neue Einträge dürfen keine Entitätskennung vorgeben.",
+                "Neue EintrÃƒÂ¤ge dÃƒÂ¼rfen keine EntitÃƒÂ¤tskennung vorgeben.",
             ));
         }
         repository.create_entity(project_id, request.kind, &request.name, &request.properties)
@@ -4233,13 +4293,13 @@ fn with_git_service<T>(
 
 fn parse_project_id(request_id: uuid::Uuid, value: &str) -> Result<ProjectId, CommandError> {
     ProjectId::parse(value).ok_or_else(|| {
-        CommandError::invalid_request(request_id, "Die Projektkennung ist ungültig.")
+        CommandError::invalid_request(request_id, "Die Projektkennung ist ungÃƒÂ¼ltig.")
     })
 }
 
 fn parse_entity_id(request_id: uuid::Uuid, value: &str) -> Result<EntityId, CommandError> {
     EntityId::parse(value).ok_or_else(|| {
-        CommandError::invalid_request(request_id, "Die Dokumentkennung ist ungültig.")
+        CommandError::invalid_request(request_id, "Die Dokumentkennung ist ungÃƒÂ¼ltig.")
     })
 }
 
@@ -4278,7 +4338,7 @@ fn map_document_error(request_id: uuid::Uuid, error: &DocumentError) -> CommandE
         | DocumentError::ChapterMustBeRoot
         | DocumentError::InvalidParent
         | DocumentError::NotFound => {
-            CommandError::invalid_request(request_id, "Die Dokumentanfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Dokumentanfrage ist ungÃƒÂ¼ltig.")
         }
         DocumentError::InvalidStoredData
         | DocumentError::Storage(_)
@@ -4289,7 +4349,7 @@ fn map_document_error(request_id: uuid::Uuid, error: &DocumentError) -> CommandE
 fn map_story_bible_error(request_id: uuid::Uuid, error: &StoryBibleError) -> CommandError {
     match error {
         StoryBibleError::InvalidInput | StoryBibleError::NotFound => {
-            CommandError::invalid_request(request_id, "Die Story-Bibel-Anfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Story-Bibel-Anfrage ist ungÃƒÂ¼ltig.")
         }
         StoryBibleError::InvalidStoredData
         | StoryBibleError::Storage(_)
@@ -4300,7 +4360,7 @@ fn map_story_bible_error(request_id: uuid::Uuid, error: &StoryBibleError) -> Com
 fn map_structure_error(request_id: uuid::Uuid, error: &StructureError) -> CommandError {
     match error {
         StructureError::InvalidInput | StructureError::NotFound => {
-            CommandError::invalid_request(request_id, "Die Struktur-Anfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Struktur-Anfrage ist ungÃƒÂ¼ltig.")
         }
         StructureError::InvalidStoredData
         | StructureError::Storage(_)
@@ -4315,7 +4375,7 @@ fn map_continuity_error(request_id: uuid::Uuid, _error: &ContinuityError) -> Com
 fn map_media_error(request_id: uuid::Uuid, error: &MediaError) -> CommandError {
     match error {
         MediaError::InvalidInput | MediaError::NotFound | MediaError::Duplicate => {
-            CommandError::invalid_request(request_id, "Die Medienanfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Medienanfrage ist ungÃƒÂ¼ltig.")
         }
         MediaError::InvalidStoredData | MediaError::InvalidSystemTime | MediaError::Storage(_) => {
             CommandError::internal(request_id)
@@ -4326,7 +4386,7 @@ fn map_media_error(request_id: uuid::Uuid, error: &MediaError) -> CommandError {
 fn map_visual_error(request_id: uuid::Uuid, error: &VisualError) -> CommandError {
     match error {
         VisualError::InvalidInput | VisualError::NotFound | VisualError::Duplicate => {
-            CommandError::invalid_request(request_id, "Die visuelle Profilanfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die visuelle Profilanfrage ist ungÃƒÂ¼ltig.")
         }
         VisualError::InvalidStoredData
         | VisualError::InvalidSystemTime
@@ -4338,7 +4398,7 @@ fn map_prompt_error(request_id: uuid::Uuid, error: &PromptError) -> CommandError
     match error {
         PromptError::Conflict => CommandError::conflict(request_id),
         PromptError::InvalidInput | PromptError::NotFound => {
-            CommandError::invalid_request(request_id, "Die Bildprompt-Anfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Bildprompt-Anfrage ist ungÃƒÂ¼ltig.")
         }
         PromptError::InvalidStoredData
         | PromptError::InvalidSystemTime
@@ -4352,7 +4412,7 @@ fn map_asset_error(request_id: uuid::Uuid, error: &AssetError) -> CommandError {
         | AssetError::UnsupportedFormat
         | AssetError::InvalidImage
         | AssetError::TooLarge => {
-            CommandError::invalid_request(request_id, "Die Bilddatei ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Bilddatei ist ungÃƒÂ¼ltig.")
         }
         AssetError::UnsafePath | AssetError::AlreadyExists | AssetError::Io(_) => {
             CommandError::internal(request_id)
@@ -4363,10 +4423,10 @@ fn map_asset_error(request_id: uuid::Uuid, error: &AssetError) -> CommandError {
 fn map_git_error(request_id: uuid::Uuid, error: &GitServiceError) -> CommandError {
     match error {
         GitServiceError::InvalidInput | GitServiceError::NothingToCommit => {
-            CommandError::invalid_request(request_id, "Die Versionsanfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Versionsanfrage ist ungÃƒÂ¼ltig.")
         }
         GitServiceError::InvalidSnapshot => {
-            CommandError::invalid_request(request_id, "Der Projektsnapshot ist ungültig.")
+            CommandError::invalid_request(request_id, "Der Projektsnapshot ist ungÃƒÂ¼ltig.")
         }
         GitServiceError::GitFailed
         | GitServiceError::Database(_)
@@ -4382,7 +4442,7 @@ fn map_export_error(request_id: uuid::Uuid, error: &ExportError) -> CommandError
             request_id,
             error
                 .document_hint()
-                .unwrap_or("Das Manuskript enthält eine noch nicht exportierbare Formatierung."),
+                .unwrap_or("Das Manuskript enthÃƒÂ¤lt eine noch nicht exportierbare Formatierung."),
         ),
         ExportError::UnsafeDestination | ExportError::Internal(_) => {
             CommandError::internal(request_id)
@@ -4407,7 +4467,7 @@ fn map_text_provider_error(request_id: uuid::Uuid, error: &TextProviderError) ->
         TextProviderError::ContextNotApproved
         | TextProviderError::InvalidRequest
         | TextProviderError::CredentialMissing => {
-            CommandError::invalid_request(request_id, "Die Textanfrage ist ungültig.")
+            CommandError::invalid_request(request_id, "Die Textanfrage ist ungÃƒÂ¼ltig.")
         }
         TextProviderError::Unavailable
         | TextProviderError::InvalidResponse
@@ -4421,16 +4481,17 @@ fn parse_cloud_provider(
     request_id: uuid::Uuid,
     provider_id: &str,
 ) -> Result<CloudProviderId, CommandError> {
-    provider_id
-        .parse()
-        .map_err(|_| CommandError::invalid_request(request_id, "Der Cloudprovider ist ungültig."))
+    provider_id.parse().map_err(|_| {
+        CommandError::invalid_request(request_id, "Der Cloudprovider ist ungÃƒÂ¼ltig.")
+    })
 }
 
 fn map_credential_error(request_id: uuid::Uuid, error: CredentialError) -> CommandError {
     match error {
-        CredentialError::Invalid | CredentialError::Missing => {
-            CommandError::invalid_request(request_id, "Der API-Schlüssel ist ungültig oder fehlt.")
-        }
+        CredentialError::Invalid | CredentialError::Missing => CommandError::invalid_request(
+            request_id,
+            "Der API-SchlÃƒÂ¼ssel ist ungÃƒÂ¼ltig oder fehlt.",
+        ),
         CredentialError::Unavailable => CommandError::internal(request_id),
     }
 }
@@ -4479,7 +4540,7 @@ fn open_native_start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
                 Choice::Create => {
                     if projects.is_none() {
                         kraqel_native_start::notify(
-                            "Der lokale Projektkatalog ist nicht verfügbar.",
+                            "Der lokale Projektkatalog ist nicht verfÃƒÂ¼gbar.",
                         );
                         continue;
                     }
@@ -4499,7 +4560,7 @@ fn open_native_start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
                                 .is_err()
                             {
                                 kraqel_native_start::notify(
-                                    "Das Projekt wurde angelegt. Die Manuskriptübersicht konnte nicht geöffnet werden.",
+                                    "Das Projekt wurde angelegt. Die ManuskriptÃƒÂ¼bersicht konnte nicht geÃƒÂ¶ffnet werden.",
                                 );
                             }
                         }
@@ -4525,7 +4586,7 @@ fn open_native_start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
                         .ok_or("Projekt fehlt.")?;
                     if native_manuscript::browse(home, &manager?, project.id).is_err() {
                         kraqel_native_start::notify(
-                            "Die Manuskriptübersicht konnte nicht geöffnet werden.",
+                            "Die ManuskriptÃƒÂ¼bersicht konnte nicht geÃƒÂ¶ffnet werden.",
                         );
                     }
                 }
@@ -4539,7 +4600,7 @@ fn open_native_start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
         .windows
         .iter()
         .find(|w| w.label == "main")
-        .ok_or("Die Konfiguration für das Hauptfenster fehlt.")?;
+        .ok_or("Die Konfiguration fÃƒÂ¼r das Hauptfenster fehlt.")?;
     tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
     Ok(())
 }
@@ -4566,10 +4627,10 @@ fn setup_local_state(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
 ///
 /// # Panics
 ///
-/// Bricht ab, wenn die Tauri-Laufzeit nicht initialisiert oder ausgeführt werden kann.
+/// Bricht ab, wenn die Tauri-Laufzeit nicht initialisiert oder ausgefÃƒÂ¼hrt werden kann.
 #[allow(
     clippy::too_many_lines,
-    reason = "Alle freigegebenen Tauri-Commands stehen in einer prüfbaren Registrierungsliste."
+    reason = "Alle freigegebenen Tauri-Commands stehen in einer prÃƒÂ¼fbaren Registrierungsliste."
 )]
 pub fn run() {
     let context = tauri::generate_context!();
@@ -4609,6 +4670,7 @@ pub fn run() {
             confirm_scene_draft_copy,
             rename_document,
             reorder_documents,
+            move_chapter_to_position,
             move_scene_to_chapter,
             delete_document,
             export_manuscript,
@@ -4770,7 +4832,7 @@ mod tests {
         let source = root.path().join("Neue Szene.md");
         fs::write(
             &source,
-            "# Überschrift\n\n- eins\n- zwei\n\n~~bleibt sichtbar~~",
+            "# ÃƒÅ“berschrift\n\n- eins\n- zwei\n\n~~bleibt sichtbar~~",
         )
         .expect("source should be written");
 
@@ -4793,7 +4855,7 @@ mod tests {
         .expect("imported scene should load");
 
         assert_eq!(scene.title, "Neue Szene");
-        assert!(stored.plain_text.contains("Überschrift"));
+        assert!(stored.plain_text.contains("ÃƒÅ“berschrift"));
         assert!(stored.plain_text.contains("~~bleibt sichtbar~~"));
         assert_eq!(stored.node.revision, 0);
     }
@@ -4835,7 +4897,7 @@ mod tests {
         fs::write(
             &source,
             super::docx_import::fixture(
-                "<w:p><w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>Grüße aus Köln</w:t></w:r></w:p>",
+                "<w:p><w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>GrÃƒÂ¼ÃƒÅ¸e aus KÃƒÂ¶ln</w:t></w:r></w:p>",
                 None,
                 &[],
             ),
@@ -4859,7 +4921,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(scene.title, "Manuskript");
-        assert!(stored.plain_text.contains("Grüße aus Köln"));
+        assert!(stored.plain_text.contains("GrÃƒÂ¼ÃƒÅ¸e aus KÃƒÂ¶ln"));
         assert_eq!(
             stored.content.document["content"][0]["content"][0]["marks"],
             serde_json::json!([{"type":"bold"},{"type":"italic"}])
@@ -5078,7 +5140,7 @@ mod tests {
         let content = EditorDocument {
             version: kraqel_domain::SCREENPLAY_DOCUMENT_VERSION,
             document: json!({"type":"doc","content":[
-                {"type":"screenplayBlock","attrs":{"role":"sceneHeading"},"content":[{"type":"text","text":"INNEN. ARCHIV – TAG"}]},
+                {"type":"screenplayBlock","attrs":{"role":"sceneHeading"},"content":[{"type":"text","text":"INNEN. ARCHIV Ã¢â‚¬â€œ TAG"}]},
                 {"type":"screenplayBlock","attrs":{"role":"action"},"content":[{"type":"text","text":"Ein Kolkrabe klappt das Buch zu."}]},
                 {"type":"screenplayBlock","attrs":{"role":"character"},"content":[{"type":"text","text":"KOLKRABE"}]},
                 {"type":"screenplayBlock","attrs":{"role":"dialogue"},"content":[{"type":"text","text":"Morgen ist auch noch Dienstag."}]}
@@ -5148,7 +5210,7 @@ mod tests {
                 content: EditorDocument {
                     version: EDITOR_DOCUMENT_VERSION,
                     document: json!({"type":"doc","content":[{"type":"paragraph","content":[
-                        {"type":"text","text":"Der Archivschlüssel liegt bereit."}
+                        {"type":"text","text":"Der ArchivschlÃƒÂ¼ssel liegt bereit."}
                     ]}]}),
                 },
             },
@@ -5448,7 +5510,7 @@ mod tests {
     #[test]
     #[allow(
         clippy::too_many_lines,
-        reason = "Der vertikale Commandtest hält Konflikt- und Kaskadenablauf zusammen"
+        reason = "Der vertikale Commandtest hÃƒÂ¤lt Konflikt- und Kaskadenablauf zusammen"
     )]
     fn document_management_commands_preserve_conflicts_and_cascade_explicitly() {
         let root = tempdir().expect("temporary root should exist");
@@ -5623,17 +5685,20 @@ mod tests {
             .iter()
             .find(|node| node.kind == kraqel_domain::DocumentKind::Scene)
             .unwrap();
-        let target = create_document_impl(
-            &state,
-            REQUEST_ID,
-            CreateDocumentRequest {
-                project_id: project_id.to_string(),
-                parent_id: None,
-                kind: kraqel_domain::DocumentKind::Chapter,
-                title: "Zielkapitel".into(),
-            },
-        )
-        .unwrap();
+        let create = |parent_id, kind, title: &str| {
+            create_document_impl(
+                &state,
+                REQUEST_ID,
+                CreateDocumentRequest {
+                    project_id: project_id.to_string(),
+                    parent_id,
+                    kind,
+                    title: title.into(),
+                },
+            )
+            .unwrap()
+        };
+        let target = create(None, kraqel_domain::DocumentKind::Chapter, "Zielkapitel");
         let mut reviewed = workspace.documents.clone();
         let request = |expected_outline, target_index| super::MoveSceneToChapterRequest {
             project_id,
@@ -5653,17 +5718,11 @@ mod tests {
             CommandErrorCode::Conflict
         );
         reviewed.push(target.clone());
-        let peer = create_document_impl(
-            &state,
-            REQUEST_ID,
-            CreateDocumentRequest {
-                project_id: project_id.to_string(),
-                parent_id: Some(target.id.to_string()),
-                kind: kraqel_domain::DocumentKind::Scene,
-                title: "Vorhandene Szene".into(),
-            },
-        )
-        .unwrap();
+        let peer = create(
+            Some(target.id.to_string()),
+            kraqel_domain::DocumentKind::Scene,
+            "Vorhandene Szene",
+        );
         reviewed.push(peer.clone());
         let read = || {
             super::read_manuscript_outline_impl(&state, REQUEST_ID, &project_id.to_string())
@@ -5695,6 +5754,36 @@ mod tests {
         assert_eq!(children(&reopened), [scene.id, peer.id]);
         move_at(reopened, 1);
         assert_eq!(children(&read()), [peer.id, scene.id]);
+        check_chapter_placement(&state, project_id, target.id, scene.id, &read());
+        let reordered = read();
+        assert_eq!(reordered[0].id, target.id);
+        assert_eq!(children(&reordered), [peer.id, scene.id]);
+    }
+
+    fn check_chapter_placement(
+        state: &AppState,
+        project_id: kraqel_domain::ProjectId,
+        target: kraqel_domain::EntityId,
+        scene: kraqel_domain::EntityId,
+        reviewed: &[kraqel_domain::DocumentNode],
+    ) {
+        let place_first = |chapter_id| {
+            super::move_chapter_to_position_impl(
+                state,
+                REQUEST_ID,
+                super::MoveChapterToPositionRequest {
+                    project_id,
+                    chapter_id,
+                    target_index: 0,
+                    expected_outline: reviewed.to_vec(),
+                },
+            )
+        };
+        assert_eq!(
+            place_first(scene).unwrap_err().code,
+            CommandErrorCode::InvalidRequest
+        );
+        place_first(target).unwrap();
     }
 
     #[test]
@@ -5873,7 +5962,7 @@ mod tests {
     #[test]
     #[allow(
         clippy::too_many_lines,
-        reason = "Der vertikale Test hält Auswahl, Bearbeitung, Speicherung und Export als einen Ablauf zusammen"
+        reason = "Der vertikale Test hÃƒÂ¤lt Auswahl, Bearbeitung, Speicherung und Export als einen Ablauf zusammen"
     )]
     fn image_prompt_roundtrip_stays_local_editable_and_exportable() {
         let root = tempdir().expect("temporary root should exist");
@@ -6209,7 +6298,7 @@ fn isolated_manuscript_choice() {
     };
     let right = ReviewedScene {
         title: "Kapitel zwei".into(),
-        text: "Andere Fassung mit Umlauten, 🪶 und Zeilenumbruch.\nEnde.".into(),
+        text: "Andere Fassung mit Umlauten, Ã°Å¸ÂªÂ¶ und Zeilenumbruch.\nEnde.".into(),
         revision: 29,
     };
     let choice = show_conflicting_versions(home.path(), id, &selection, &left, &right).unwrap();

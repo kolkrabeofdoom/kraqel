@@ -587,6 +587,7 @@ function execute(
       writeState(state);
       return current.node;
     }
+    case "move_chapter_to_position":
     case "move_scene_to_chapter": {
       const current = findProject(state, payload.projectId);
       const outline = payload.expectedOutline as DocumentNode[];
@@ -613,18 +614,28 @@ function execute(
           retryable: false,
         };
       }
-      const scene = findStoredDocument(current, payload.documentId);
-      const target = findStoredDocument(current, payload.targetChapterId);
-      if (
-        scene.node.kind !== "scene" ||
-        target.node.kind !== "chapter" ||
-        (contractVersion === 1 && scene.node.parentId === target.node.id)
-      )
-        throw new Error("Invalid scene destination");
+      const chapterMove = command === "move_chapter_to_position";
+      const document = findStoredDocument(
+        current,
+        chapterMove ? payload.chapterId : payload.documentId,
+      );
+      const target = chapterMove ? null : findStoredDocument(current, payload.targetChapterId);
+      if (target) {
+        if (
+          document.node.kind !== "scene" ||
+          target.node.kind !== "chapter" ||
+          (contractVersion === 1 && document.node.parentId === target.node.id)
+        ) {
+          throw new Error("Invalid scene destination");
+        }
+      } else if (document.node.kind !== "chapter" || document.node.parentId !== null) {
+        throw new Error("Invalid chapter");
+      }
+      const parentId = target?.node.id ?? null;
       const siblings = current.documents
-        .filter(({ node }) => node.parentId === target.node.id && node.id !== scene.node.id)
+        .filter(({ node }) => node.parentId === parentId && node.id !== document.node.id)
         .sort((left, right) => left.node.position - right.node.position);
-      const index = contractVersion === 1 ? siblings.length : payload.targetIndex;
+      const index = !chapterMove && contractVersion === 1 ? siblings.length : payload.targetIndex;
       if (
         typeof index !== "number" ||
         !Number.isInteger(index) ||
@@ -632,9 +643,9 @@ function execute(
         index > siblings.length
       )
         throw new Error("Invalid target position");
-      siblings.splice(index, 0, scene);
+      siblings.splice(index, 0, document);
       for (const [position, sibling] of siblings.entries())
-        sibling.node = { ...sibling.node, parentId: target.node.id, position };
+        sibling.node = { ...sibling.node, parentId, position };
       compactPositions(current);
       writeState(state);
       return null;
