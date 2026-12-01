@@ -411,13 +411,14 @@ export async function duplicateManuscript(
   parent: DocumentNode | null,
   title: string,
   destination?: DocumentNode,
+  placement?: { index: number; siblings: readonly DocumentNode[] },
 ): Promise<DocumentNode> {
-  const payload = { projectId, source, children, parent, title, destination };
+  const payload = { projectId, source, children, parent, title, destination, placement };
   return (
     await callCommand<typeof payload, DocumentNode>(
       "duplicate_manuscript",
       payload,
-      destination === undefined ? 1 : 2,
+      placement !== undefined ? 3 : destination === undefined ? 1 : 2,
     )
   ).data;
 }

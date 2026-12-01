@@ -463,11 +463,23 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await source.selectOption(originalScene);
   await target.selectOption({ label: "Neues Ziel" });
   await expect(title).toHaveValue("Dritte Fassung");
+  const position = page.getByRole("combobox", { name: "Position der Fassung", exact: true });
+  await expect(position).toHaveValue("2");
+  await position.selectOption("0");
+  await other.getByRole("button", { name: "Neue Szene in Neues Ziel" }).click();
+  await expect(other.locator(".tree-chapter").last().locator(".scene-button")).toHaveCount(3);
+  await create.click();
+  await expect(renamed.locator(".scene-button")).toHaveText(["Szene 1", "Szene 2", "Szene 3"]);
+  await source.selectOption(originalScene);
+  await target.selectOption({ label: "Neues Ziel" });
+  await position.selectOption("0");
+  await expect(title).toHaveValue("Dritte Fassung");
   await create.click();
   await expect(renamed.locator(".scene-button")).toHaveText([
+    "Dritte Fassung",
     "Szene 1",
     "Szene 2",
-    "Dritte Fassung",
+    "Szene 3",
   ]);
   await expect(chapters.first().locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
   const newScene = renamed.getByRole("button", { name: "Dritte Fassung", exact: true });

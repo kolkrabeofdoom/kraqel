@@ -1,3 +1,4 @@
+import { ManuscriptPositionSelect } from "./ManuscriptPositionSelect";
 import { useState } from "react";
 import type { DocumentNode } from "@kraqel/domain";
 import type { DocumentTreeNode } from "@kraqel/editor";
@@ -7,6 +8,7 @@ export interface CopySource {
   readonly children: readonly DocumentNode[];
   readonly parent: DocumentNode | null;
   readonly destination: DocumentNode | null;
+  readonly placement: { readonly index: number; readonly siblings: readonly DocumentNode[] };
 }
 
 export function ManuscriptCopyForm({
@@ -27,6 +29,14 @@ export function ManuscriptCopyForm({
   const [title, setTitle] = useState("");
   const selection =
     reviewed && documents.some((node) => node.id === reviewed.source.id) ? reviewed : null;
+  const orderedChildren = (parentId: DocumentNode["parentId"]) =>
+    documents
+      .filter((node) => node.parentId === parentId)
+      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const appendPosition = (parentId: DocumentNode["parentId"]) => {
+    const siblings = orderedChildren(parentId);
+    return { siblings, index: siblings.length };
+  };
   const selectSource = (id: string) => {
     const source = documents.find((node) => node.id === id);
     if (!source) {
@@ -34,10 +44,13 @@ export function ManuscriptCopyForm({
       return;
     }
     const parent = documents.find((node) => node.id === source.parentId) ?? null;
-    const children = documents
-      .filter((node) => node.parentId === source.id)
-      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
-    setSelection({ source, children, parent, destination: parent });
+    setSelection({
+      source,
+      children: orderedChildren(source.id),
+      parent,
+      destination: parent,
+      placement: appendPosition(source.parentId),
+    });
   };
   const chapterNames = new Map<string, number>();
   for (const chapter of chapters) {
@@ -89,7 +102,12 @@ export function ManuscriptCopyForm({
               const destination = documents.find(
                 (node) => node.kind === "chapter" && node.id === event.target.value,
               );
-              if (destination) setSelection({ ...selection, destination });
+              if (destination)
+                setSelection({
+                  ...selection,
+                  destination,
+                  placement: appendPosition(destination.id),
+                });
             }}
           >
             {!targetAvailable && <option value="">Zielkapitel erneut wählen</option>}
@@ -104,11 +122,23 @@ export function ManuscriptCopyForm({
           </select>
         </label>
       )}
+      {selection && targetAvailable && (
+        <ManuscriptPositionSelect
+          label="Position der Fassung"
+          siblings={selection.placement.siblings}
+          index={selection.placement.index}
+          chapterLevel={selection.source.kind === "chapter"}
+          disabled={disabled}
+          onChange={(index) =>
+            setSelection({ ...selection, placement: { ...selection.placement, index } })
+          }
+        />
+      )}
       {selection && (
         <p>
           {selection.source.kind === "chapter"
             ? `Ganzes Kapitel mit ${selection.children.length} ${selection.children.length === 1 ? "Szene" : "Szenen"}.`
-            : "Die Szenenfassung wird am Kapitelende angefügt."}{" "}
+            : "Die Szene erhält eine eigene Fassung."}{" "}
           Verknüpfungen bleiben beim Original.
         </p>
       )}

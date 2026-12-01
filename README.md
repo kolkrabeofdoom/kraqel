@@ -186,8 +186,9 @@ wenn sie sehr würdevoll kompiliert.
   ans Manuskriptende verschieben.
 - Unter „Manuskriptfassung anlegen“ kannst du einer unabhängigen Kopie einer Szene oder eines ganzen
   Kapitels einen eigenen Titel geben. Bei einer Szenenfassung ist das Quellkapitel vorausgewählt. Du
-  kannst ein anderes Zielkapitel wählen. Eine Kapitelfassung erscheint am Manuskriptende. „Fassung
-  im Baum anzeigen“ führt direkt zum neuen Eintrag. Die Kopie enthält den gespeicherten Text samt
+  kannst ein anderes Zielkapitel wählen. Für Szenen- und Kapitelfassungen lässt sich die Position
+  direkt beim Anlegen wählen. Vorausgewählt ist das Kapitel- bzw. Manuskriptende. „Fassung im Baum
+  anzeigen“ führt direkt zum neuen Eintrag. Die Kopie enthält den gespeicherten Text samt
   Formatierung. Verknüpfungen bleiben beim Original.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.

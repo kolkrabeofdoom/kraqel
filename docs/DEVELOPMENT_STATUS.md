@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Studio · Platzwahl beim Anlegen einer Fassung · 1. Dezember 2026.** Szenenfassungen lassen sich im
+eigenen oder einem anderen Kapitel vor einer bestimmten Szene einfügen. Kapitelfassungen können
+direkt vor einem vorhandenen Kapitel stehen. Beim Anlegen prüft SQLite die Vorlage und die zuvor
+angezeigte Reihenfolge im Ziel. Kopieren und Einordnen erfolgen in einer Transaktion. Eine veraltete
+Auswahl erfordert eine neue Prüfung; der eingegebene Titel bleibt erhalten.
+
 **Studio · Zielkapitel für Szenenfassungen · 1. Dezember 2026.** Eine unabhängige Szenenfassung
 lässt sich am Ende eines gewählten Kapitels anlegen. Beim kapitelübergreifenden Kopieren prüft
 SQLite Vorlage, Quell- und Zielkapitel in derselben Transaktion. Bei einer Abweichung ist eine neue

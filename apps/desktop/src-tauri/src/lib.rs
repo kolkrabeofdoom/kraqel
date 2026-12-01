@@ -199,7 +199,15 @@ struct ReorderDocumentsRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct DuplicatePlacement {
+    index: usize,
+    siblings: Vec<DocumentNode>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct DuplicateManuscriptRequest {
+    placement: Option<DuplicatePlacement>,
     destination: Option<DocumentNode>,
     project_id: ProjectId,
     source: DocumentNode,
@@ -1088,6 +1096,18 @@ fn duplicate_manuscript(
     state: State<'_, AppState>,
     request: CommandRequest<DuplicateManuscriptRequest>,
 ) -> Result<CommandResponse<DocumentNode>, CommandError> {
+    if request.contract_version == 3 || request.payload.placement.is_some() {
+        let id = request.request_id;
+        return versioned_editor_command(3, request, |payload| {
+            if payload.placement.is_none() {
+                return Err(CommandError::invalid_request(
+                    id,
+                    "Die geprüfte Zielposition fehlt.",
+                ));
+            }
+            duplicate_manuscript_impl(&state, id, &payload)
+        });
+    }
     if request.contract_version == 2 || request.payload.destination.is_some() {
         let id = request.request_id;
         return versioned_editor_command(2, request, |payload| {
@@ -3224,7 +3244,17 @@ fn duplicate_manuscript_impl(
         .open_project(request.project_id.to_string())
         .map_err(|error| map_project_error(request_id, &error))?;
     let mut repo = DocumentRepository::new(opened.database_mut());
-    if let Some(destination) = &request.destination {
+    if let Some(placement) = &request.placement {
+        let children: Vec<_> = request.children.iter().collect();
+        repo.duplicate_manuscript_at(
+            &request.source,
+            &children,
+            request.parent.as_ref(),
+            request.destination.as_ref(),
+            &request.title,
+            (placement.index, &placement.siblings),
+        )
+    } else if let Some(destination) = &request.destination {
         let parent = request
             .parent
             .as_ref()
@@ -5779,6 +5809,7 @@ mod tests {
         )
         .unwrap();
         let mut request = super::DuplicateManuscriptRequest {
+            placement: None,
             project_id: workspace.project.id,
             source: scene.clone(),
             children: Vec::new(),
@@ -5811,6 +5842,29 @@ mod tests {
         let copy = super::duplicate_manuscript_impl(&state, REQUEST_ID, &request).unwrap();
         assert_eq!(copy.parent_id, Some(other.id));
         assert_eq!(copy.position, 0);
+        request.placement = Some(super::DuplicatePlacement {
+            index: 0,
+            siblings: vec![kraqel_domain::DocumentNode {
+                title: "Überholt".into(),
+                ..copy.clone()
+            }],
+        });
+        assert_eq!(
+            super::duplicate_manuscript_impl(&state, REQUEST_ID, &request)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        // The original target list still suffices after the rejected copy.
+        request.placement = Some(super::DuplicatePlacement {
+            index: 0,
+            siblings: vec![kraqel_domain::DocumentNode {
+                revision: copy.revision + 1,
+                ..copy
+            }],
+        });
+        let inserted = super::duplicate_manuscript_impl(&state, REQUEST_ID, &request).unwrap();
+        assert_eq!((inserted.parent_id, inserted.position), (Some(other.id), 0));
     }
 
     #[test]

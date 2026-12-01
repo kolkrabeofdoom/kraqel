@@ -127,8 +127,9 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     Array.isArray(request?.payload.expectedChildIds) &&
     request.payload.expectedChildIds.length > 0;
   const version =
-    (command === "delete_document" || command === "rename_document") &&
-    request?.payload.expectedParentId !== undefined
+    ((command === "delete_document" || command === "rename_document") &&
+      request?.payload.expectedParentId !== undefined) ||
+    (command === "duplicate_manuscript" && request?.payload.placement !== undefined)
       ? 3
       : guardedDelete ||
           (command === "duplicate_manuscript" && request?.payload.destination !== undefined) ||
@@ -424,7 +425,7 @@ function execute(
       const parent = payload.parent as DocumentNode | null;
       const destination = payload.destination as DocumentNode | undefined;
       if (
-        contractVersion === 2 &&
+        (contractVersion === 2 || destination !== undefined) &&
         (!destination ||
           source.kind !== "scene" ||
           destination.kind !== "chapter" ||
@@ -447,9 +448,25 @@ function execute(
         stored.title === reviewed.title &&
         stored.position === reviewed.position &&
         stored.revision === reviewed.revision;
+      const parentId = destination?.id ?? source.parentId;
+      const siblings = current.documents
+        .filter(({ node }) => node.parentId === parentId)
+        .sort((a, b) => a.node.position - b.node.position);
+      const placement = payload.placement as
+        { index: number; siblings: DocumentNode[] } | undefined;
       if (
         !title ||
         !original ||
+        (placement &&
+          (!Number.isInteger(placement.index) ||
+            placement.index < 0 ||
+            placement.index > siblings.length ||
+            !Array.isArray(placement.siblings) ||
+            siblings.length !== placement.siblings.length ||
+            siblings.some(({ node }, i) => {
+              const reviewed = placement.siblings[i];
+              return !reviewed || !matches(node, { ...reviewed, revision: node.revision });
+            }))) ||
         !matches(original.node, source) ||
         (destination &&
           !matches(
@@ -473,15 +490,24 @@ function execute(
           retryable: false,
         };
       }
-      const copy = (stored: StoredDocument, parentId: DocumentNode["parentId"], name: string) => {
-        const position = current.documents.filter(({ node }) => node.parentId === parentId).length;
+      const copy = (
+        stored: StoredDocument,
+        parentId: DocumentNode["parentId"],
+        name: string,
+        position = current.documents.filter(({ node }) => node.parentId === parentId).length,
+      ) => {
         const node = newNode(current.project.id, parentId, stored.node.kind, name, position);
         current.documents.push({ ...structuredClone(stored), node });
         if (node.kind === "scene")
           current.plotCards.push(newPlotCard(node, current.plotCards.length));
         return node;
       };
-      const result = copy(original, destination?.id ?? source.parentId, title);
+      if (placement) {
+        for (const sibling of siblings.slice(placement.index)) {
+          sibling.node = { ...sibling.node, position: sibling.node.position + 1 };
+        }
+      }
+      const result = copy(original, parentId, title, placement?.index);
       for (const child of sources) copy(child, result.id, child.node.title);
       writeState(state);
       return result;

@@ -1,3 +1,4 @@
+import { ManuscriptPositionSelect } from "./ManuscriptPositionSelect";
 import { ManuscriptCopyForm, type CopySource } from "./ManuscriptCopyForm";
 import { DeleteConfirmation } from "./DeleteConfirmation";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
@@ -494,7 +495,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   };
 
   const copyManuscript = async (
-    { source, children, parent, destination }: CopySource,
+    { source, children, parent, destination, placement }: CopySource,
     title: string,
   ) => {
     if (changingOutline || sceneRequest.current || titleBlocksRemoval(source.id))
@@ -515,6 +516,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         parent,
         title,
         destination && destination.id !== parent?.id ? destination : undefined,
+        placement,
       );
       setError(null);
       setSceneNotice({ text: `Die Fassung „${copy.title}“ wurde angelegt.`, nodeId: copy.id });
@@ -523,7 +525,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     } catch (cause) {
       setError(
         cause instanceof KraqelCommandError && cause.code === "CONFLICT"
-          ? "Die Vorlage oder das Zielkapitel hat sich geändert. Prüfe den Manuskriptbaum und wähle erneut."
+          ? "Vorlage, Zielkapitel oder Reihenfolge haben sich geändert. Prüfe den Manuskriptbaum und wähle erneut."
           : "Die Anlage der Fassung konnte nicht bestätigt werden. Prüfe den Manuskriptbaum vor einem weiteren Versuch.",
       );
       requestOutline();
@@ -994,23 +996,14 @@ function OutlinePositionChoice({
         </select>
       </label>
       {selected && (
-        <label>
-          {scene ? "Zielposition" : "Kapitelposition"}
-          <select
-            disabled={disabled}
-            value={selected.index}
-            onChange={(event) => setChoice({ ...selected, index: Number(event.target.value) })}
-          >
-            {selected.neighbors.map((node, index) => (
-              <option key={node.id} value={index}>
-                {index + 1} · vor {node.title || "Ohne Titel"}
-              </option>
-            ))}
-            <option value={selected.neighbors.length}>
-              {selected.neighbors.length + 1} · {scene ? "Am Kapitelende" : "Am Manuskriptende"}
-            </option>
-          </select>
-        </label>
+        <ManuscriptPositionSelect
+          label={scene ? "Zielposition" : "Kapitelposition"}
+          siblings={selected.neighbors}
+          index={selected.index}
+          chapterLevel={!scene}
+          disabled={disabled}
+          onChange={(index) => setChoice({ ...selected, index })}
+        />
       )}
       <button
         type="submit"

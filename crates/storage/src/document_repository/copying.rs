@@ -1,8 +1,8 @@
 use super::{
     DocumentError, DocumentKind, DocumentNode, DocumentRepository, EditorDocument, EntityId,
     MAX_EDITOR_DOCUMENT_BYTES, OptionalExtension, Transaction, current_timestamp, kind_name,
-    load_node, params, plain_text, sibling_ids, validate_content, validate_reorder_parent,
-    validate_title,
+    list_nodes, load_node, params, plain_text, sibling_ids, validate_content,
+    validate_reorder_parent, validate_title, write_order,
 };
 
 impl DocumentRepository<'_> {
@@ -18,7 +18,7 @@ impl DocumentRepository<'_> {
         destination: Option<&DocumentNode>,
         title: &str,
     ) -> Result<DocumentNode, DocumentError> {
-        self.copy_reviewed_documents(source, listed_children, None, destination, title)
+        self.copy_reviewed_documents(source, listed_children, None, destination, title, None)
     }
 
     /// Copies a scene between distinct chapters after checking both displayed chapters.
@@ -41,7 +41,47 @@ impl DocumentRepository<'_> {
         {
             return Err(DocumentError::InvalidParent);
         }
-        self.copy_reviewed_documents(source, &[], Some(source_parent), Some(destination), title)
+        self.copy_reviewed_documents(
+            source,
+            &[],
+            Some(source_parent),
+            Some(destination),
+            title,
+            None,
+        )
+    }
+
+    /// Inserts a copy into the reviewed destination order.
+    ///
+    /// # Errors
+    /// Invalid bindings and a changed outline reject the entire transaction.
+    pub fn duplicate_manuscript_at(
+        &mut self,
+        source: &DocumentNode,
+        listed_children: &[&DocumentNode],
+        source_parent: Option<&DocumentNode>,
+        destination: Option<&DocumentNode>,
+        title: &str,
+        placement: (usize, &[DocumentNode]),
+    ) -> Result<DocumentNode, DocumentError> {
+        if source.parent_id != source_parent.map(|node| node.id)
+            || source_parent.is_some_and(|node| {
+                node.project_id != source.project_id
+                    || node.kind != DocumentKind::Chapter
+                    || node.parent_id.is_some()
+            })
+            || destination.is_some_and(|node| Some(node.id) == source.parent_id)
+        {
+            return Err(DocumentError::InvalidParent);
+        }
+        self.copy_reviewed_documents(
+            source,
+            listed_children,
+            source_parent,
+            destination.or(source_parent),
+            title,
+            Some(placement),
+        )
     }
 
     fn copy_reviewed_documents(
@@ -51,6 +91,7 @@ impl DocumentRepository<'_> {
         source_parent: Option<&DocumentNode>,
         destination: Option<&DocumentNode>,
         title: &str,
+        placement: Option<(usize, &[DocumentNode])>,
     ) -> Result<DocumentNode, DocumentError> {
         validate_title(title)?;
         let transaction = self.database.transaction()?;
@@ -94,6 +135,7 @@ impl DocumentRepository<'_> {
             return Err(DocumentError::RevisionConflict);
         }
 
+        validate_placement(&transaction, project, parent, placement)?;
         let position: u32 = transaction.query_row(
             "SELECT COALESCE(MAX(position) + 1, 0) FROM document
              WHERE project_id = ?1 AND parent_id IS ?2",
@@ -112,7 +154,7 @@ impl DocumentRepository<'_> {
             return Err(DocumentError::InvalidStoredData);
         }
         let timestamp = current_timestamp()?;
-        let copy = copy_document(
+        let mut copy = copy_document(
             &transaction,
             source,
             parent,
@@ -138,9 +180,36 @@ impl DocumentRepository<'_> {
                 schema,
             )?;
         }
+        if let Some((index, siblings)) = placement {
+            let mut ids: Vec<_> = siblings.iter().map(|node| node.id).collect();
+            ids.insert(index, copy.id);
+            write_order(&transaction, project, parent, &ids, &timestamp)?;
+            copy.position = u32::try_from(index).map_err(|_| DocumentError::InvalidInput)?;
+        }
         transaction.commit()?;
         Ok(copy)
     }
+}
+
+fn validate_placement(
+    transaction: &Transaction<'_>,
+    project: kraqel_domain::ProjectId,
+    parent: Option<EntityId>,
+    placement: Option<(usize, &[DocumentNode])>,
+) -> Result<(), DocumentError> {
+    if let Some((index, siblings)) = placement {
+        if index > siblings.len() {
+            return Err(DocumentError::InvalidInput);
+        }
+        let nodes = list_nodes(transaction, project)?;
+        if !super::matches_reviewed_outline(
+            nodes.iter().filter(|n| n.parent_id == parent),
+            siblings,
+        ) {
+            return Err(DocumentError::RevisionConflict);
+        }
+    }
+    Ok(())
 }
 
 fn copy_document(

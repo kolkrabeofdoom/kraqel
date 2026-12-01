@@ -706,17 +706,7 @@ impl<'database> DocumentRepository<'database> {
     ) -> Result<(), DocumentError> {
         let transaction = self.database.transaction()?;
         let current = list_nodes(&transaction, project_id)?;
-        let structure = |a: &DocumentNode, b: &DocumentNode| {
-            a.project_id == b.project_id
-                && a.id == b.id
-                && a.kind == b.kind
-                && a.parent_id == b.parent_id
-                && a.position == b.position
-                && a.title == b.title
-        };
-        if current.len() != expected.len()
-            || !current.iter().zip(expected).all(|(a, b)| structure(a, b))
-        {
+        if !matches_reviewed_outline(current.iter(), expected) {
             return Err(DocumentError::RevisionConflict);
         }
         let node = current
@@ -1008,6 +998,22 @@ impl RawDocumentNode {
             revision: u64::try_from(self.revision).map_err(|_| DocumentError::InvalidStoredData)?,
         })
     }
+}
+
+fn matches_reviewed_outline<'a>(
+    mut current: impl Iterator<Item = &'a DocumentNode>,
+    expected: &[DocumentNode],
+) -> bool {
+    expected.iter().all(|reviewed| {
+        current.next().is_some_and(|node| {
+            node.id == reviewed.id
+                && node.project_id == reviewed.project_id
+                && node.parent_id == reviewed.parent_id
+                && node.kind == reviewed.kind
+                && node.position == reviewed.position
+                && node.title == reviewed.title
+        })
+    }) && current.next().is_none()
 }
 
 fn list_nodes(
