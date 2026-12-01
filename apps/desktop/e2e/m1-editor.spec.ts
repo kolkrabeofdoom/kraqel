@@ -432,6 +432,52 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await expect(editor).toHaveText("Das ursprüngliche Ende.");
   await copied.getByRole("button", { name: "Szene 1", exact: true }).click();
   await expect(editor).toHaveText("Ein anderes Ende.");
+
+  const originalScene = await source
+    .locator("optgroup")
+    .first()
+    .locator("option")
+    .filter({ hasText: /^Szene 1$/ })
+    .getAttribute("value");
+  if (!originalScene) throw new Error("Die Quellszene fehlt.");
+  await source.selectOption(originalScene);
+  const target = page.getByRole("combobox", { name: "Zielkapitel der Fassung", exact: true });
+  await expect(target.locator("option:checked")).toHaveText("Kapitel 1");
+  await target.selectOption({ label: "Alternatives Ende" });
+  await title.fill("Dritte Fassung");
+  await other.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
+  const remoteChapter = other.locator(".chapter-row").filter({ hasText: "Alternatives Ende" });
+  await remoteChapter.getByRole("button", { name: "Umbenennen" }).click();
+  await other
+    .getByRole("textbox", { name: "Neuer Titel für Alternatives Ende", exact: true })
+    .fill("Neues Ziel");
+  await other
+    .locator(".tree-node-edit")
+    .getByRole("button", { name: "Speichern", exact: true })
+    .click();
+  await expect(other.locator(".chapter-row strong").last()).toHaveText("Neues Ziel");
+  await create.click();
+  const renamed = chapters.last();
+  await expect(renamed.locator(".chapter-row strong")).toHaveText("Neues Ziel");
+  await expect(renamed.locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
+  await source.selectOption(originalScene);
+  await target.selectOption({ label: "Neues Ziel" });
+  await expect(title).toHaveValue("Dritte Fassung");
+  await create.click();
+  await expect(renamed.locator(".scene-button")).toHaveText([
+    "Szene 1",
+    "Szene 2",
+    "Dritte Fassung",
+  ]);
+  await expect(chapters.first().locator(".scene-button")).toHaveText(["Szene 1", "Szene 2"]);
+  const newScene = renamed.getByRole("button", { name: "Dritte Fassung", exact: true });
+  await page.getByRole("button", { name: "Fassung im Baum anzeigen", exact: true }).click();
+  await expect(newScene).toBeFocused();
+  await expect(editor).toHaveText("Ein anderes Ende.");
+  await newScene.click();
+  await expect(
+    page.getByRole("textbox", { name: "Text von Dritte Fassung", exact: true }),
+  ).toHaveText("Das ursprüngliche Ende.");
 });
 
 test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({

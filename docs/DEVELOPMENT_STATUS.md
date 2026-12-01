@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio · Zielkapitel für Szenenfassungen · 1. Dezember 2026.** Eine unabhängige Szenenfassung
+lässt sich am Ende eines gewählten Kapitels anlegen. Beim kapitelübergreifenden Kopieren prüft
+SQLite Vorlage, Quell- und Zielkapitel in derselben Transaktion. Bei einer Abweichung ist eine neue
+Auswahl erforderlich; der eingegebene Titel bleibt erhalten. Nach erfolgreicher Anlage führt
+„Fassung im Baum anzeigen“ zur neuen Szene oder zum neuen Kapitel. Die bisherige Szene bleibt im
+Editor.
+
 **Studio · Unabhängige Manuskriptfassungen · 1. Dezember 2026.** Der Manuskriptbaum bietet die
 lokale Kopie einer Szene im bisherigen Kapitel oder eines ganzen Kapitels mit seinen geordneten
 Szenen. Die SQLite-Transaktion prüft die gewählte Vorlage samt Revisionen, Kapitelzugehörigkeit und

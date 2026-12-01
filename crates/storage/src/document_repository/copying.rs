@@ -18,6 +18,40 @@ impl DocumentRepository<'_> {
         destination: Option<&DocumentNode>,
         title: &str,
     ) -> Result<DocumentNode, DocumentError> {
+        self.copy_reviewed_documents(source, listed_children, None, destination, title)
+    }
+
+    /// Copies a scene between distinct chapters after checking both displayed chapters.
+    ///
+    /// # Errors
+    /// Returns a conflict for a stale source or destination. Invalid chapter bindings are rejected.
+    pub fn duplicate_scene_to_chapter(
+        &mut self,
+        source: &DocumentNode,
+        source_parent: &DocumentNode,
+        destination: &DocumentNode,
+        title: &str,
+    ) -> Result<DocumentNode, DocumentError> {
+        if source.kind != DocumentKind::Scene
+            || source.parent_id != Some(source_parent.id)
+            || source_parent.project_id != source.project_id
+            || source_parent.kind != DocumentKind::Chapter
+            || source_parent.parent_id.is_some()
+            || source_parent.id == destination.id
+        {
+            return Err(DocumentError::InvalidParent);
+        }
+        self.copy_reviewed_documents(source, &[], Some(source_parent), Some(destination), title)
+    }
+
+    fn copy_reviewed_documents(
+        &mut self,
+        source: &DocumentNode,
+        listed_children: &[&DocumentNode],
+        source_parent: Option<&DocumentNode>,
+        destination: Option<&DocumentNode>,
+        title: &str,
+    ) -> Result<DocumentNode, DocumentError> {
         validate_title(title)?;
         let transaction = self.database.transaction()?;
         let project = source.project_id;
@@ -37,7 +71,13 @@ impl DocumentRepository<'_> {
                     && target.project_id == project
                     && listed_children.is_empty() =>
             {
-                validate_reorder_parent(&transaction, project, source.parent_id)?;
+                if let Some(reviewed) = source_parent {
+                    if load_node(&transaction, project, reviewed.id)? != *reviewed {
+                        return Err(DocumentError::RevisionConflict);
+                    }
+                } else {
+                    validate_reorder_parent(&transaction, project, source.parent_id)?;
+                }
                 if load_node(&transaction, project, target.id)? != *target {
                     return Err(DocumentError::RevisionConflict);
                 }

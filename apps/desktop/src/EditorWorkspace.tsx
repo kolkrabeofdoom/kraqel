@@ -143,7 +143,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [changingOutline, setChangingOutline] = useState(false);
   const [creatingChapter, setCreatingChapter] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [sceneNotice, setSceneNotice] = useState("");
+  const [sceneNotice, setSceneNotice] = useState<string | { text: string; nodeId: EntityId }>("");
   const sceneRequest = useRef(false);
   const sceneActivity = useRef(0);
   const noteSceneActivity = useCallback(() => {
@@ -493,7 +493,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     }
   };
 
-  const copyManuscript = async ({ source, children, parent }: CopySource, title: string) => {
+  const copyManuscript = async (
+    { source, children, parent, destination }: CopySource,
+    title: string,
+  ) => {
     if (changingOutline || sceneRequest.current || titleBlocksRemoval(source.id))
       return "blocked" as const;
     sceneRequest.current = true;
@@ -505,15 +508,22 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         !(await mayLeave())
       )
         return "blocked" as const;
-      const copy = await duplicateManuscript(workspace.project.id, source, children, parent, title);
+      const copy = await duplicateManuscript(
+        workspace.project.id,
+        source,
+        children,
+        parent,
+        title,
+        destination && destination.id !== parent?.id ? destination : undefined,
+      );
       setError(null);
-      setSceneNotice(`Die Fassung „${copy.title}“ wurde angelegt.`);
+      setSceneNotice({ text: `Die Fassung „${copy.title}“ wurde angelegt.`, nodeId: copy.id });
       requestOutline();
       return "saved" as const;
     } catch (cause) {
       setError(
         cause instanceof KraqelCommandError && cause.code === "CONFLICT"
-          ? "Die Vorlage hat sich geändert. Prüfe den Manuskriptbaum und wähle die Vorlage erneut."
+          ? "Die Vorlage oder das Zielkapitel hat sich geändert. Prüfe den Manuskriptbaum und wähle erneut."
           : "Die Anlage der Fassung konnte nicht bestätigt werden. Prüfe den Manuskriptbaum vor einem weiteren Versuch.",
       );
       requestOutline();
@@ -775,7 +785,23 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 {error}
               </p>
             ) : null}
-            {sceneNotice && <p role="status">{sceneNotice}</p>}
+            {sceneNotice && (
+              <p role="status">
+                {typeof sceneNotice === "string" ? sceneNotice : sceneNotice.text}
+              </p>
+            )}
+            {typeof sceneNotice !== "string" &&
+              workspace.documents.some((node) => node.id === sceneNotice.nodeId) && (
+                <button
+                  type="button"
+                  className="compact secondary"
+                  onClick={() =>
+                    document.getElementById(`manuscript-node-${sceneNotice.nodeId}`)?.focus()
+                  }
+                >
+                  Fassung im Baum anzeigen
+                </button>
+              )}
             {loading ? <p className="empty-editor">Szene wird geladen …</p> : null}
             {!loading && stored && stored.node.id === activeId ? (
               <RichTextEditor
@@ -1200,6 +1226,7 @@ function TreeNodeLabel({
           <input
             autoFocus
             maxLength={240}
+            id={`manuscript-node-${node.id}`}
             value={draftTitle.value}
             ref={titleInput}
             readOnly={savingTitle || titleLocked}
@@ -1249,13 +1276,16 @@ function TreeNodeLabel({
       {node.kind === "scene" ? (
         <button
           type="button"
+          id={`manuscript-node-${node.id}`}
           className={selected ? "scene-button active" : "scene-button"}
           onClick={onSelect}
         >
           {node.title || "Ohne Titel"}
         </button>
       ) : (
-        <strong>{node.title || "Ohne Titel"}</strong>
+        <strong tabIndex={-1} id={`manuscript-node-${node.id}`}>
+          {node.title || "Ohne Titel"}
+        </strong>
       )}
       <div className="tree-node-actions" aria-label={`Aktionen für ${node.title || "Ohne Titel"}`}>
         <button

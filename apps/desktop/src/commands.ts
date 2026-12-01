@@ -410,9 +410,16 @@ export async function duplicateManuscript(
   children: readonly DocumentNode[],
   parent: DocumentNode | null,
   title: string,
+  destination?: DocumentNode,
 ): Promise<DocumentNode> {
-  const payload = { projectId, source, children, parent, title };
-  return (await callCommand<typeof payload, DocumentNode>("duplicate_manuscript", payload)).data;
+  const payload = { projectId, source, children, parent, title, destination };
+  return (
+    await callCommand<typeof payload, DocumentNode>(
+      "duplicate_manuscript",
+      payload,
+      destination === undefined ? 1 : 2,
+    )
+  ).data;
 }
 
 export async function moveChapterToPosition(

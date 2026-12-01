@@ -131,6 +131,7 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     request?.payload.expectedParentId !== undefined
       ? 3
       : guardedDelete ||
+          (command === "duplicate_manuscript" && request?.payload.destination !== undefined) ||
           (command === "move_scene_to_chapter" && request?.payload.targetIndex !== undefined) ||
           [
             "save_editor_scene",
@@ -421,6 +422,17 @@ function execute(
       const current = findProject(state, payload.projectId);
       const source = payload.source as DocumentNode;
       const parent = payload.parent as DocumentNode | null;
+      const destination = payload.destination as DocumentNode | undefined;
+      if (
+        contractVersion === 2 &&
+        (!destination ||
+          source.kind !== "scene" ||
+          destination.kind !== "chapter" ||
+          destination.parentId !== null ||
+          destination.projectId !== current.project.id ||
+          destination.id === parent?.id)
+      )
+        throw new Error("Invalid E2E copy destination");
       const children = payload.children as DocumentNode[];
       const title = String(payload.title).trim();
       const original = current.documents.find(({ node }) => node.id === source.id);
@@ -439,6 +451,11 @@ function execute(
         !title ||
         !original ||
         !matches(original.node, source) ||
+        (destination &&
+          !matches(
+            current.documents.find(({ node }) => node.id === destination.id)?.node,
+            destination,
+          )) ||
         (parent
           ? source.kind !== "scene" ||
             parent.kind !== "chapter" ||
@@ -464,7 +481,7 @@ function execute(
           current.plotCards.push(newPlotCard(node, current.plotCards.length));
         return node;
       };
-      const result = copy(original, source.parentId, title);
+      const result = copy(original, destination?.id ?? source.parentId, title);
       for (const child of sources) copy(child, result.id, child.node.title);
       writeState(state);
       return result;

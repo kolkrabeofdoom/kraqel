@@ -200,6 +200,7 @@ struct ReorderDocumentsRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DuplicateManuscriptRequest {
+    destination: Option<DocumentNode>,
     project_id: ProjectId,
     source: DocumentNode,
     children: Vec<DocumentNode>,
@@ -1087,6 +1088,18 @@ fn duplicate_manuscript(
     state: State<'_, AppState>,
     request: CommandRequest<DuplicateManuscriptRequest>,
 ) -> Result<CommandResponse<DocumentNode>, CommandError> {
+    if request.contract_version == 2 || request.payload.destination.is_some() {
+        let id = request.request_id;
+        return versioned_editor_command(2, request, |payload| {
+            if payload.destination.is_none() {
+                return Err(CommandError::invalid_request(
+                    id,
+                    "Das geprüfte Zielkapitel fehlt.",
+                ));
+            }
+            duplicate_manuscript_impl(&state, id, &payload)
+        });
+    }
     require_current_contract(&request)?;
     let data = duplicate_manuscript_impl(&state, request.request_id, &request.payload)?;
     Ok(CommandResponse::current(request.request_id, data))
@@ -3210,18 +3223,29 @@ fn duplicate_manuscript_impl(
     let mut opened = manager(state, request_id)?
         .open_project(request.project_id.to_string())
         .map_err(|error| map_project_error(request_id, &error))?;
-    let children: Vec<_> = request.children.iter().collect();
-    DocumentRepository::new(opened.database_mut())
-        .duplicate_manuscript(
+    let mut repo = DocumentRepository::new(opened.database_mut());
+    if let Some(destination) = &request.destination {
+        let parent = request
+            .parent
+            .as_ref()
+            .filter(|_| request.children.is_empty())
+            .ok_or_else(|| {
+                CommandError::invalid_request(request_id, "Die Szenenvorlage ist ungültig.")
+            })?;
+        repo.duplicate_scene_to_chapter(&request.source, parent, destination, &request.title)
+    } else {
+        let children: Vec<_> = request.children.iter().collect();
+        repo.duplicate_manuscript(
             &request.source,
             &children,
             request.parent.as_ref(),
             &request.title,
         )
-        .map_err(|error| match error {
-            DocumentError::NotFound => CommandError::conflict(request_id),
-            _ => map_document_error(request_id, &error),
-        })
+    }
+    .map_err(|error| match error {
+        DocumentError::NotFound => CommandError::conflict(request_id),
+        _ => map_document_error(request_id, &error),
+    })
 }
 
 fn move_chapter_to_position_impl(
@@ -5719,7 +5743,7 @@ mod tests {
     }
 
     #[test]
-    fn studio_copies_a_scene_only_in_its_reviewed_source_chapter() {
+    fn studio_copies_a_scene_only_between_reviewed_chapters() {
         let root = tempdir().unwrap();
         let state = AppState {
             project_root: root.path().to_path_buf(),
@@ -5758,7 +5782,8 @@ mod tests {
             project_id: workspace.project.id,
             source: scene.clone(),
             children: Vec::new(),
-            parent: Some(other),
+            parent: Some(other.clone()),
+            destination: None,
             title: "Alternative".into(),
         };
         assert_eq!(
@@ -5771,6 +5796,21 @@ mod tests {
         let copy = super::duplicate_manuscript_impl(&state, REQUEST_ID, &request).unwrap();
         assert_ne!(copy.id, scene.id);
         assert_eq!(copy.parent_id, Some(chapter.id));
+        request.destination = Some(other.clone());
+        request.parent = Some(kraqel_domain::DocumentNode {
+            title: "Früherer Quelltitel".into(),
+            ..chapter.clone()
+        });
+        assert_eq!(
+            super::duplicate_manuscript_impl(&state, REQUEST_ID, &request)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        request.parent = Some(chapter.clone());
+        let copy = super::duplicate_manuscript_impl(&state, REQUEST_ID, &request).unwrap();
+        assert_eq!(copy.parent_id, Some(other.id));
+        assert_eq!(copy.position, 0);
     }
 
     #[test]

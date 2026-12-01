@@ -6,6 +6,7 @@ export interface CopySource {
   readonly source: DocumentNode;
   readonly children: readonly DocumentNode[];
   readonly parent: DocumentNode | null;
+  readonly destination: DocumentNode | null;
 }
 
 export function ManuscriptCopyForm({
@@ -36,14 +37,23 @@ export function ManuscriptCopyForm({
     const children = documents
       .filter((node) => node.parentId === source.id)
       .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
-    setSelection({ source, children, parent });
+    setSelection({ source, children, parent, destination: parent });
   };
+  const chapterNames = new Map<string, number>();
+  for (const chapter of chapters) {
+    const name = chapter.title || "Ohne Titel";
+    chapterNames.set(name, (chapterNames.get(name) ?? 0) + 1);
+  }
+  const targetAvailable =
+    selection?.source.kind !== "scene" ||
+    chapters.some((chapter) => chapter.id === selection.destination?.id);
+  const canSubmit = !disabled && selection !== null && targetAvailable && title.trim().length > 0;
   return (
     <form
       className="scene-chapter-choice"
       onSubmit={async (event) => {
         event.preventDefault();
-        if (disabled || !selection || !title.trim()) return;
+        if (!canSubmit || !selection) return;
         const result = await onCopy(selection, title.trim());
         if (result !== "blocked") setSelection(null);
         if (result === "saved") setTitle("");
@@ -69,11 +79,36 @@ export function ManuscriptCopyForm({
           ))}
         </select>
       </label>
+      {selection?.source.kind === "scene" && (
+        <label>
+          Zielkapitel der Fassung
+          <select
+            disabled={disabled}
+            value={targetAvailable ? (selection.destination?.id ?? "") : ""}
+            onChange={(event) => {
+              const destination = documents.find(
+                (node) => node.kind === "chapter" && node.id === event.target.value,
+              );
+              if (destination) setSelection({ ...selection, destination });
+            }}
+          >
+            {!targetAvailable && <option value="">Zielkapitel erneut wählen</option>}
+            {chapters.map((chapter, index) => (
+              <option key={chapter.id} value={chapter.id}>
+                {chapter.title || "Ohne Titel"}
+                {(chapterNames.get(chapter.title || "Ohne Titel") ?? 0) > 1
+                  ? ` (Position ${index + 1})`
+                  : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {selection && (
         <p>
           {selection.source.kind === "chapter"
             ? `Ganzes Kapitel mit ${selection.children.length} ${selection.children.length === 1 ? "Szene" : "Szenen"}.`
-            : "Szenenfassung im selben Kapitel."}{" "}
+            : "Die Szenenfassung wird am Kapitelende angefügt."}{" "}
           Verknüpfungen bleiben beim Original.
         </p>
       )}
@@ -86,11 +121,7 @@ export function ManuscriptCopyForm({
           onChange={(event) => setTitle(event.target.value)}
         />
       </label>
-      <button
-        className="compact secondary"
-        type="submit"
-        disabled={disabled || !selection || !title.trim()}
-      >
+      <button className="compact secondary" type="submit" disabled={!canSubmit}>
         Fassung anlegen
       </button>
     </form>
