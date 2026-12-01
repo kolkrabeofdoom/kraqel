@@ -847,7 +847,19 @@ function TreeNodeLabel({
   const [savingTitle, setSavingTitle] = useState(false);
 
   const titleInput = useRef<HTMLInputElement>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const finishRename = () => {
+    returnFocus.current = titleInput.current?.form?.contains(document.activeElement) === true;
+    setDraftTitle(null);
+  };
   const editingTitle = draftTitle !== null;
+  useLayoutEffect(() => {
+    if (!editingTitle && returnFocus.current) {
+      returnFocus.current = false;
+      renameButton.current?.focus();
+    }
+  }, [editingTitle]);
   const dirtyTitle = savingTitle || (draftTitle !== null && draftTitle.value !== draftTitle.base);
   useLayoutEffect(() => {
     if (!editingTitle || !titleInput.current) return;
@@ -862,9 +874,14 @@ function TreeNodeLabel({
   const titleChanged = draftTitle !== null && draftTitle.base !== node.title;
   const submitTitle = async () => {
     if (titleLocked || savingTitle || titleChanged || !draftTitle?.value.trim()) return;
+    if (draftTitle.value === node.title) {
+      finishRename();
+      return;
+    }
+    titleInput.current?.focus();
     setSavingTitle(true);
     try {
-      if (await onRename(node, draftTitle.value)) setDraftTitle(null);
+      if (await onRename(node, draftTitle.value)) finishRename();
     } finally {
       setSavingTitle(false);
     }
@@ -874,6 +891,13 @@ function TreeNodeLabel({
     return (
       <form
         className="tree-node-edit"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing && !savingTitle) {
+            event.preventDefault();
+            event.stopPropagation();
+            finishRename();
+          }
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           void submitTitle();
@@ -914,7 +938,7 @@ function TreeNodeLabel({
           type="button"
           className="compact secondary"
           disabled={savingTitle}
-          onClick={() => setDraftTitle(null)}
+          onClick={finishRename}
         >
           Abbrechen
         </button>
@@ -957,6 +981,7 @@ function TreeNodeLabel({
         <button
           type="button"
           className="compact secondary"
+          ref={renameButton}
           disabled={titleLocked}
           onClick={() => setDraftTitle({ base: node.title, value: node.title })}
         >

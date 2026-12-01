@@ -349,7 +349,13 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
   await firstChapterRow.getByRole("button", { name: "Kapitel mit 1 Szene löschen" }).click();
   await expect(titleDraft).toHaveValue("Ein Titel auf Wanderschaft");
   await expect(editor).toContainText(manuscriptText);
-  await firstScene.getByRole("button", { name: "Abbrechen" }).click();
+  await titleDraft.press("Escape");
+  const renameScene = firstScene.getByRole("button", { name: "Umbenennen" });
+  await expect(renameScene).toBeFocused();
+  await renameScene.press("Enter");
+  await expect(titleDraft).toHaveValue("Szene 1");
+  await titleDraft.press("Enter");
+  await expect(renameScene).toBeFocused();
 
   await page.getByRole("button", { name: "Projektübersicht" }).click();
   await page.getByRole("button", { name: new RegExp(`${projectName}.*Öffnen`) }).click();
@@ -391,6 +397,7 @@ test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent"
   await expect(
     secondChapter.getByRole("button", { name: "Zwischenspiel", exact: true }),
   ).toBeVisible();
+  await expect(chapterTitle).toBeFocused();
   await expect(chapterTitle).toHaveValue("Noch ungespeicherter Kapiteltitel");
   await chapterRow.getByRole("button", { name: "Abbrechen" }).click();
 

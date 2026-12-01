@@ -1,5 +1,10 @@
 # Entwicklungsstatus
 
+**Studio · Titel per Tastatur bearbeiten · 1. Dezember 2026.** Escape verwirft den lokalen
+Titelentwurf. Enter auf einem unveränderten Titel schließt die Bearbeitung ohne Schreibauftrag. Nach
+Abschluss kehrt der Fokus zu „Umbenennen“ zurück, sofern er noch in derselben Titelzeile liegt. Wer
+während der Speicherbestätigung bereits in einer anderen Zeile schreibt, behält dort den Fokus.
+
 **Studio: offene Titelentwürfe beim Verlassen und Löschen · 1. Dezember 2026.** Bei einem geänderten
 Kapitel- oder Szenentitel führt ein Wechsel in einen anderen Projektbereich oder zur
 Projektübersicht zurück ins betroffene Titelfeld. Nach Speichern oder Abbrechen ist der Wechsel
