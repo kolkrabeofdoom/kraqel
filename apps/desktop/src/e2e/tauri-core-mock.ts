@@ -563,7 +563,14 @@ function execute(
     }
     case "rename_document": {
       const current = findStoredDocument(findProject(state, payload.projectId), payload.documentId);
-      if (current.node.title !== payload.expectedTitle) throw new Error("Title conflict");
+      if (current.node.title !== payload.expectedTitle)
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Title conflict",
+          retryable: false,
+        };
       current.node = { ...current.node, title: String(payload.title).trim() };
       writeState(state);
       return current.node;

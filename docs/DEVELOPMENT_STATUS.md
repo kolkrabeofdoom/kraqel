@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio · Titelabgleich bei zwei offenen Sitzungen · 1. Dezember 2026.** Wird eine offene Szene
+extern umbenannt, aktualisiert der Manuskriptbaum bei gleicher Inhaltsrevision auch die Überschrift
+und die Beschriftung des Editors. Text und Rückgängig-Verlauf bleiben erhalten. Bei abweichender
+Inhaltsrevision oder entfernter Szene bleibt die bisherige Schließabfrage wirksam. Scheitert eine
+Umbenennung am konkurrierenden Titel, lädt das Studio die lokale Gliederung automatisch zum
+Vergleich. Der eigene Titelentwurf bleibt zur ausdrücklichen Entscheidung im Feld.
+
 **Studio · Titel per Tastatur bearbeiten · 1. Dezember 2026.** Escape verwirft den lokalen
 Titelentwurf. Enter auf einem unveränderten Titel schließt die Bearbeitung ohne Schreibauftrag. Nach
 Abschluss kehrt der Fokus zu „Umbenennen“ zurück, sofern er noch in derselben Titelzeile liegt. Wer

@@ -11,7 +11,15 @@ import {
   type DocumentTreeNode,
   type EditorDocument,
 } from "@kraqel/editor";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   createDocument,
   deleteDocument,
@@ -187,6 +195,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       outlineHeading.current?.focus();
     });
   const manuscriptOpen = view === "manuscript";
+  const loadedRevision = stored?.node.id === activeId ? stored?.node.revision : undefined;
 
   useEffect(() => {
     if (workspace.outlineRead !== "pending") return;
@@ -210,8 +219,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           if (
             currentScene &&
             (!refreshedScene ||
-              refreshedScene.title !== currentScene.title ||
-              refreshedScene.revision !== currentScene.revision)
+              refreshedScene.revision !== (loadedRevision ?? currentScene.revision))
           ) {
             return { ...current, outlineRead: "sceneChanged", blockedSceneId: currentScene.id };
           }
@@ -227,8 +235,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     return () => {
       active = false;
     };
-  }, [workspace, manuscriptOpen, activeId]);
+  }, [workspace, manuscriptOpen, activeId, loadedRevision]);
 
+  const activeOutlineNode = workspace.documents.find((item) => item.id === activeId);
+  const readOutlineNodeAtLoad = useEffectEvent(() => activeOutlineNode);
   useEffect(() => {
     setFailedScene(null);
     setStored(null);
@@ -239,9 +249,30 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     let active = true;
     setLoading(true);
     setError(null);
+    const nodeAtLoad = readOutlineNodeAtLoad();
     void loadDocument(workspace.project.id, activeId)
       .then((document) => {
-        if (active) setStored(document);
+        if (!active) return;
+        setStored(document);
+        // Keep a newer outline acknowledgement if it arrived during the scene read.
+        if (
+          nodeAtLoad &&
+          (nodeAtLoad.title !== document.node.title ||
+            nodeAtLoad.revision !== document.node.revision)
+        ) {
+          setWorkspace((current) =>
+            current.documents.includes(nodeAtLoad)
+              ? {
+                  ...current,
+                  documents: current.documents.map((item) =>
+                    item === nodeAtLoad
+                      ? { ...item, title: document.node.title, revision: document.node.revision }
+                      : item,
+                  ),
+                }
+              : current,
+          );
+        }
       })
       .catch(() => {
         if (active) setFailedScene(activeId);
@@ -351,14 +382,10 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           item.id === renamed.id ? { ...item, title: renamed.title } : item,
         ),
       }));
-      setStored((current) =>
-        current?.node.id === renamed.id
-          ? { ...current, node: { ...current.node, title: renamed.title } }
-          : current,
-      );
       setError(null);
       return true;
-    } catch {
+    } catch (cause) {
+      if (cause instanceof KraqelCommandError && cause.code === "CONFLICT") requestOutline();
       setError("Der Titel konnte nicht geändert werden. Der Dokumentbaum könnte neuer sein.");
       return false;
     }
@@ -609,6 +636,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 key={stored.node.id}
                 projectId={workspace.project.id}
                 stored={stored}
+                title={activeOutlineNode?.title ?? stored.node.title}
                 onDraftCopied={(copy) => {
                   setWorkspace((current) => ({
                     ...current,
@@ -1013,6 +1041,7 @@ function TreeNodeLabel({
 function RichTextEditor({
   projectId,
   stored,
+  title,
   onDraftCopied,
   onRevision,
   onEdit,
@@ -1020,6 +1049,7 @@ function RichTextEditor({
 }: {
   readonly projectId: Workspace["project"]["id"];
   readonly stored: StoredDocument;
+  readonly title: string;
   readonly onDraftCopied: (copy: StoredDocument) => void;
   readonly onEdit: () => void;
   readonly onRevision: (id: EntityId, revision: number) => void;
@@ -1061,7 +1091,7 @@ function RichTextEditor({
     immediatelyRender: false,
     editorProps: {
       attributes: {
-        "aria-label": `Text von ${stored.node.title || "Ohne Titel"}`,
+        "aria-label": `Text von ${title || "Ohne Titel"}`,
         role: "textbox",
       },
     },
@@ -1158,7 +1188,7 @@ function RichTextEditor({
       <div className="editor-title-row">
         <div>
           <span className="eyebrow">Szene</span>
-          <h2>{stored.node.title || "Ohne Titel"}</h2>
+          <h2>{title || "Ohne Titel"}</h2>
         </div>
         <div className="editor-meta">
           <span>{wordCount} Wörter</span>

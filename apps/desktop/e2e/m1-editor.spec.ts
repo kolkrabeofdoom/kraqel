@@ -264,7 +264,9 @@ test("Manuelle Baumaktualisierung erhält Titelentwürfe und lädt eine extern g
   await page.getByLabel("Projektname").fill("Gemeinsamer Manuskriptbaum");
   await page.getByRole("button", { name: "Projekt anlegen" }).click();
   const editor = page.getByRole("textbox", { name: "Text von Szene 1", exact: true });
-  await expect(editor).toBeVisible();
+  const localText = "Der Satz bleibt im offenen Editor.";
+  await editor.fill(localText);
+  await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible();
   const other = await page.context().newPage();
   await other.goto("/");
   await other.getByRole("button", { name: /Gemeinsamer Manuskriptbaum.*Öffnen/ }).click();
@@ -286,8 +288,8 @@ test("Manuelle Baumaktualisierung erhält Titelentwürfe und lädt eine extern g
     other.locator(".chapter-row").getByText(externalTitle, { exact: true }),
   ).toBeVisible();
   const refresh = page.getByRole("button", { name: "Manuskriptbaum aktualisieren" });
-  await refresh.click();
   const titleForm = page.locator(".tree-node-edit");
+  await titleForm.getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(titleForm.getByRole("textbox")).toHaveValue(localTitle);
   const saveTitle = titleForm.getByRole("button", { name: "Speichern", exact: true });
   await expect(saveTitle).toBeDisabled();
@@ -295,17 +297,39 @@ test("Manuelle Baumaktualisierung erhält Titelentwürfe und lädt eine extern g
   await saveTitle.click();
   await expect(page.locator(".chapter-row").getByText(localTitle, { exact: true })).toBeVisible();
 
+  const externalSceneTitle = "Szene am Hafen";
+  const otherScene = other.locator(".scene-row");
+  await otherScene.getByRole("button", { name: "Umbenennen" }).click();
+  await otherScene.getByRole("textbox").fill(externalSceneTitle);
+  await otherScene.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(
+    otherScene.getByRole("button", { name: externalSceneTitle, exact: true }),
+  ).toBeVisible();
+  await refresh.click();
+  const renamedEditor = page.getByRole("textbox", {
+    name: `Text von ${externalSceneTitle}`,
+    exact: true,
+  });
+  await expect(renamedEditor).toHaveText(localText);
+  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(renamedEditor).toHaveText("");
+  await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible();
+
+  await other.getByRole("button", { name: "Projektübersicht" }).click();
+  await other.getByRole("button", { name: /Gemeinsamer Manuskriptbaum.*Öffnen/ }).click();
   const newerText = "Die neue gespeicherte Szene aus der zweiten Sitzung.";
-  await other.getByRole("textbox", { name: "Text von Szene 1", exact: true }).fill(newerText);
+  await other
+    .getByRole("textbox", { name: `Text von ${externalSceneTitle}`, exact: true })
+    .fill(newerText);
   await other.getByRole("button", { name: "Projektübersicht" }).click();
   await refresh.click();
   const closeScene = page.getByRole("button", { name: "Szene schließen und Baum aktualisieren" });
   await expect(closeScene).toBeVisible();
-  await expect(editor).toHaveText("");
+  await expect(renamedEditor).toHaveText("");
   await closeScene.click();
-  await expect(editor).toHaveCount(0);
-  await page.getByRole("button", { name: "Szene 1", exact: true }).click();
-  await expect(editor).toHaveText(newerText);
+  await expect(renamedEditor).toHaveCount(0);
+  await page.getByRole("button", { name: externalSceneTitle, exact: true }).click();
+  await expect(renamedEditor).toHaveText(newerText);
 });
 
 test("Projekt, Autosave und Dokumentbaum bleiben über Wiederöffnen konsistent", async ({
