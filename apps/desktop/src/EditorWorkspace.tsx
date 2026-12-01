@@ -461,21 +461,22 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     scene: DocumentNode,
     target: DocumentNode,
     outline: readonly DocumentNode[],
+    targetIndex: number,
   ) => {
     if (relocating || titleBlocksRemoval(scene.id)) return;
     setRelocating(true);
     setSceneNotice("");
     try {
-      await moveSceneToChapter(workspace.project.id, scene.id, target.id, outline);
+      await moveSceneToChapter(workspace.project.id, scene.id, target.id, outline, targetIndex);
       setError(null);
       setSceneNotice(
-        `„${scene.title || "Ohne Titel"}“ wurde an das Ende von „${target.title || "Ohne Titel"}“ verschoben.`,
+        `„${scene.title || "Ohne Titel"}“ steht jetzt an Position ${targetIndex + 1} in „${target.title || "Ohne Titel"}“.`,
       );
     } catch (cause) {
       setError(
         cause instanceof KraqelCommandError && cause.code === "CONFLICT"
           ? "Die Gliederung hat sich geändert. Prüfe den Baum und wähle das Zielkapitel erneut."
-          : "Der Kapitelwechsel konnte nicht bestätigt werden. Prüfe den Manuskriptbaum.",
+          : "Die Verschiebung konnte nicht bestätigt werden. Prüfe den Manuskriptbaum.",
       );
     } finally {
       requestOutline();
@@ -656,24 +657,25 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 />
               ))}
             </div>
-            {activeOutlineNode?.kind === "scene" && tree.length > 1 && (
-              <SceneChapterChoice
-                key={`${activeOutlineNode.id}:${activeOutlineNode.parentId}`}
-                scene={activeOutlineNode}
-                chapters={tree}
-                outline={workspace.documents}
-                disabled={
-                  relocating ||
-                  deleting ||
-                  importing ||
-                  creatingChapter ||
-                  movingParents.length > 0 ||
-                  docxChapter !== null ||
-                  workspace.outlineRead !== undefined
-                }
-                onMove={relocateScene}
-              />
-            )}
+            {activeOutlineNode?.kind === "scene" &&
+              (tree.length > 1 || (tree[0]?.children.length ?? 0) > 1) && (
+                <SceneChapterChoice
+                  key={`${activeOutlineNode.id}:${activeOutlineNode.parentId}`}
+                  scene={activeOutlineNode}
+                  chapters={tree}
+                  outline={workspace.documents}
+                  disabled={
+                    relocating ||
+                    deleting ||
+                    importing ||
+                    creatingChapter ||
+                    movingParents.length > 0 ||
+                    docxChapter !== null ||
+                    workspace.outlineRead !== undefined
+                  }
+                  onMove={relocateScene}
+                />
+              )}
           </aside>
 
           <section className="editor-panel" inert={deleting}>
@@ -834,11 +836,13 @@ function SceneChapterChoice({
     scene: DocumentNode,
     target: DocumentNode,
     outline: readonly DocumentNode[],
+    targetIndex: number,
   ) => Promise<void>;
 }) {
   const [choice, setChoice] = useState<{
-    target: DocumentNode;
+    target: DocumentTreeNode;
     outline: readonly DocumentNode[];
+    index: number;
   } | null>(null);
   const chapterNames = new Set<string>();
   const repeatedNames = new Set<string>();
@@ -847,16 +851,20 @@ function SceneChapterChoice({
     if (chapterNames.has(name)) repeatedNames.add(name);
     chapterNames.add(name);
   }
-  const destinations = chapters.filter((chapter) => chapter.id !== scene.parentId);
+  const destinations = chapters.filter(
+    (chapter) => chapter.id !== scene.parentId || chapter.children.length > 1,
+  );
   const selected = choice && destinations.some(({ id }) => id === choice.target.id) ? choice : null;
+  const neighbors = selected?.target.children.filter(({ id }) => id !== scene.id) ?? [];
+  const unchanged = selected?.target.children[selected.index]?.id === scene.id;
   return (
     <form
       className="scene-chapter-choice"
       onSubmit={(event) => {
         event.preventDefault();
-        if (disabled || !selected) return;
+        if (disabled || !selected || unchanged) return;
         setChoice(null);
-        void onMove(scene, selected.target, selected.outline);
+        void onMove(scene, selected.target, selected.outline, selected.index);
       }}
     >
       <label>
@@ -866,7 +874,16 @@ function SceneChapterChoice({
           value={selected?.target.id ?? ""}
           onChange={(event) => {
             const target = destinations.find(({ id }) => id === event.target.value);
-            setChoice(target ? { target, outline } : null);
+            if (!target) {
+              setChoice(null);
+              return;
+            }
+            const previousIndex = target.children.findIndex(({ id }) => id === scene.id);
+            setChoice({
+              target,
+              outline,
+              index: previousIndex < 0 ? target.children.length : previousIndex,
+            });
           }}
         >
           <option value="">Kapitel wählen</option>
@@ -880,7 +897,28 @@ function SceneChapterChoice({
           ))}
         </select>
       </label>
-      <button type="submit" className="compact secondary" disabled={disabled || !selected}>
+      {selected && (
+        <label>
+          Zielposition
+          <select
+            disabled={disabled}
+            value={selected.index}
+            onChange={(event) => setChoice({ ...selected, index: Number(event.target.value) })}
+          >
+            {neighbors.map((node, index) => (
+              <option key={node.id} value={index}>
+                {index + 1} · vor {node.title || "Ohne Titel"}
+              </option>
+            ))}
+            <option value={neighbors.length}>{neighbors.length + 1} · Am Kapitelende</option>
+          </select>
+        </label>
+      )}
+      <button
+        type="submit"
+        className="compact secondary"
+        disabled={disabled || !selected || unchanged}
+      >
         Szene verschieben
       </button>
     </form>

@@ -203,6 +203,7 @@ struct MoveSceneToChapterRequest {
     project_id: ProjectId,
     document_id: EntityId,
     target_chapter_id: EntityId,
+    target_index: Option<usize>,
     expected_outline: Vec<DocumentNode>,
 }
 
@@ -1067,6 +1068,15 @@ fn move_scene_to_chapter(
     state: State<'_, AppState>,
     request: CommandRequest<MoveSceneToChapterRequest>,
 ) -> Result<CommandResponse<()>, CommandError> {
+    if request.contract_version == 2 || request.payload.target_index.is_some() {
+        let id = request.request_id;
+        return versioned_editor_command(2, request, |payload| {
+            if payload.target_index.is_none() {
+                return Err(CommandError::invalid_request(id, "Die Zielposition fehlt."));
+            }
+            move_scene_to_chapter_impl(&state, id, payload)
+        });
+    }
     require_current_contract(&request)?;
     move_scene_to_chapter_impl(&state, request.request_id, request.payload)?;
     Ok(CommandResponse::current(request.request_id, ()))
@@ -3155,7 +3165,10 @@ fn move_scene_to_chapter_impl(
             request.project_id,
             &request.expected_outline,
             request.document_id,
-            OutlineMove::AppendToChapter(request.target_chapter_id),
+            match request.target_index {
+                Some(index) => OutlineMove::IntoChapterAt(request.target_chapter_id, index),
+                None => OutlineMove::AppendToChapter(request.target_chapter_id),
+            },
         )
         .map_err(|error| map_document_error(request_id, &error))
 }
@@ -5622,31 +5635,66 @@ mod tests {
         )
         .unwrap();
         let mut reviewed = workspace.documents.clone();
-        let request = |expected_outline| super::MoveSceneToChapterRequest {
+        let request = |expected_outline, target_index| super::MoveSceneToChapterRequest {
             project_id,
             document_id: scene.id,
             target_chapter_id: target.id,
+            target_index,
             expected_outline,
         };
         assert_eq!(
-            super::move_scene_to_chapter_impl(&state, REQUEST_ID, request(reviewed.clone()))
-                .unwrap_err()
-                .code,
+            super::move_scene_to_chapter_impl(
+                &state,
+                REQUEST_ID,
+                request(reviewed.clone(), Some(0))
+            )
+            .unwrap_err()
+            .code,
             CommandErrorCode::Conflict
         );
         reviewed.push(target.clone());
-        super::move_scene_to_chapter_impl(&state, REQUEST_ID, request(reviewed)).unwrap();
-        let reopened =
+        let peer = create_document_impl(
+            &state,
+            REQUEST_ID,
+            CreateDocumentRequest {
+                project_id: project_id.to_string(),
+                parent_id: Some(target.id.to_string()),
+                kind: kraqel_domain::DocumentKind::Scene,
+                title: "Vorhandene Szene".into(),
+            },
+        )
+        .unwrap();
+        reviewed.push(peer.clone());
+        let read = || {
             super::read_manuscript_outline_impl(&state, REQUEST_ID, &project_id.to_string())
-                .unwrap();
-        assert_eq!(
-            reopened
-                .iter()
-                .find(|node| node.id == scene.id)
                 .unwrap()
-                .parent_id,
-            Some(target.id)
+        };
+        assert_eq!(
+            super::move_scene_to_chapter_impl(
+                &state,
+                REQUEST_ID,
+                request(reviewed.clone(), Some(2))
+            )
+            .unwrap_err()
+            .code,
+            CommandErrorCode::InvalidRequest
         );
+        let move_at = |outline, index| {
+            super::move_scene_to_chapter_impl(&state, REQUEST_ID, request(outline, Some(index)))
+                .unwrap();
+        };
+        let children = |outline: &[kraqel_domain::DocumentNode]| {
+            outline
+                .iter()
+                .filter(|n| n.parent_id == Some(target.id))
+                .map(|n| n.id)
+                .collect::<Vec<_>>()
+        };
+        move_at(reviewed, 0);
+        let reopened = read();
+        assert_eq!(children(&reopened), [scene.id, peer.id]);
+        move_at(reopened, 1);
+        assert_eq!(children(&read()), [peer.id, scene.id]);
     }
 
     #[test]

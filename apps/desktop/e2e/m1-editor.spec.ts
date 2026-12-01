@@ -433,8 +433,15 @@ test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den E
   await expect(page.getByRole("button", { name: "Neue Szene in Kapitel 3" })).toBeVisible();
   await expect(source.locator(".scene-button")).toHaveText(["Auf Reisen"]);
   await target.selectOption({ label: "Kapitel 1" });
+  const position = page.getByLabel("Zielposition");
+  await expect(position).toHaveValue("1");
+  await position.selectOption("0");
   await move.click();
   await expect(source.locator(".scene-button")).toHaveCount(0);
+  await expect(destination.locator(".scene-button")).toHaveText(["Auf Reisen", "Szene 1"]);
+  await target.selectOption({ label: "Kapitel 1" });
+  await position.selectOption("1");
+  await move.click();
   await expect(destination.locator(".scene-button")).toHaveText(["Szene 1", "Auf Reisen"]);
   await expect(editor).toHaveText("Dieser Satz zieht mit.");
   await page.getByRole("button", { name: "Rückgängig" }).click();

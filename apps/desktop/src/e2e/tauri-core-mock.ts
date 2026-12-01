@@ -131,6 +131,7 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     request?.payload.expectedParentId !== undefined
       ? 3
       : guardedDelete ||
+          (command === "move_scene_to_chapter" && request?.payload.targetIndex !== undefined) ||
           [
             "save_editor_scene",
             "load_editor_scene",
@@ -617,13 +618,23 @@ function execute(
       if (
         scene.node.kind !== "scene" ||
         target.node.kind !== "chapter" ||
-        scene.node.parentId === target.node.id
+        (contractVersion === 1 && scene.node.parentId === target.node.id)
       )
         throw new Error("Invalid scene destination");
-      const position = current.documents.filter(
-        ({ node }) => node.parentId === target.node.id,
-      ).length;
-      scene.node = { ...scene.node, parentId: target.node.id, position };
+      const siblings = current.documents
+        .filter(({ node }) => node.parentId === target.node.id && node.id !== scene.node.id)
+        .sort((left, right) => left.node.position - right.node.position);
+      const index = contractVersion === 1 ? siblings.length : payload.targetIndex;
+      if (
+        typeof index !== "number" ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index > siblings.length
+      )
+        throw new Error("Invalid target position");
+      siblings.splice(index, 0, scene);
+      for (const [position, sibling] of siblings.entries())
+        sibling.node = { ...sibling.node, parentId: target.node.id, position };
       compactPositions(current);
       writeState(state);
       return null;

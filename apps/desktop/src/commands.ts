@@ -409,9 +409,14 @@ export async function moveSceneToChapter(
   documentId: EntityId,
   targetChapterId: EntityId,
   expectedOutline: readonly DocumentNode[],
+  targetIndex?: number,
 ): Promise<void> {
-  const payload = { projectId, documentId, targetChapterId, expectedOutline };
-  await callCommand<typeof payload, null>("move_scene_to_chapter", payload);
+  const payload = { projectId, documentId, targetChapterId, expectedOutline, targetIndex };
+  await callCommand<typeof payload, null>(
+    "move_scene_to_chapter",
+    payload,
+    targetIndex === undefined ? 1 : 2,
+  );
 }
 
 export async function deleteDocument(input: DeleteDocumentInput): Promise<readonly EntityId[]> {

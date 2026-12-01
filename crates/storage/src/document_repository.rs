@@ -29,6 +29,8 @@ pub enum OutlineMove {
     /// Final zero-based position in the selected list of siblings.
     AtIndex(usize),
     AppendToChapter(EntityId),
+    /// Final zero-based position in the reviewed destination chapter.
+    IntoChapterAt(EntityId, usize),
 }
 
 /// Vollständiger gespeicherter Dokumentstand.
@@ -724,38 +726,10 @@ impl<'database> DocumentRepository<'database> {
         let timestamp = current_timestamp()?;
         match direction {
             OutlineMove::AppendToChapter(target) => {
-                let parent = node.parent_id.ok_or(DocumentError::InvalidParent)?;
-                if node.kind != DocumentKind::Scene || parent == target {
-                    return Err(DocumentError::InvalidParent);
-                }
-                validate_reorder_parent(&transaction, project_id, Some(target))?;
-                let position = match current
-                    .iter()
-                    .filter(|n| n.parent_id == Some(target))
-                    .map(|n| n.position)
-                    .max()
-                {
-                    Some(last) => last
-                        .checked_add(1)
-                        .ok_or(DocumentError::InvalidStoredData)?,
-                    None => 0,
-                };
-                let changed = transaction.execute(
-                    "UPDATE document SET parent_id = ?1, position = ?2, updated_at = ?3
-                     WHERE project_id = ?4 AND id = ?5 AND parent_id = ?6",
-                    params![
-                        target.to_string(),
-                        position,
-                        timestamp,
-                        project_id.to_string(),
-                        selected.to_string(),
-                        parent.to_string()
-                    ],
-                )?;
-                if changed != 1 {
-                    return Err(DocumentError::RevisionConflict);
-                }
-                compact_siblings(&transaction, project_id, Some(parent))?;
+                place_scene(&transaction, node, target, None, &timestamp)?;
+            }
+            OutlineMove::IntoChapterAt(target, index) => {
+                place_scene(&transaction, node, target, Some(index), &timestamp)?;
             }
             OutlineMove::Earlier | OutlineMove::Later | OutlineMove::AtIndex(_) => {
                 let mut siblings: Vec<_> = current
@@ -1090,6 +1064,64 @@ fn load_node(
         .optional()?
         .ok_or(DocumentError::NotFound)?
         .parse()
+}
+
+fn place_scene(
+    transaction: &Transaction<'_>,
+    scene: &DocumentNode,
+    target: EntityId,
+    target_index: Option<usize>,
+    timestamp: &str,
+) -> Result<(), DocumentError> {
+    let source = scene.parent_id.ok_or(DocumentError::InvalidParent)?;
+    if scene.kind != DocumentKind::Scene || (source == target && target_index.is_none()) {
+        return Err(DocumentError::InvalidParent);
+    }
+    let project = scene.project_id;
+    validate_reorder_parent(transaction, project, Some(target))?;
+    let mut order = sibling_ids(transaction, project, Some(target))?;
+    if source == target {
+        let old_index = order
+            .iter()
+            .position(|id| *id == scene.id)
+            .ok_or(DocumentError::NotFound)?;
+        if Some(old_index) == target_index {
+            return Ok(());
+        }
+        order.remove(old_index);
+    }
+    let index = target_index.unwrap_or(order.len());
+    if index > order.len() {
+        return Err(DocumentError::InvalidInput);
+    }
+    if source != target {
+        let position: u32 = transaction.query_row(
+            "SELECT COALESCE(MAX(position) + 1, 0) FROM document WHERE project_id = ?1 AND parent_id = ?2",
+            params![project.to_string(), target.to_string()],
+            |row| row.get(0),
+        )?;
+        let changed = transaction.execute(
+            "UPDATE document SET parent_id = ?1, position = ?2, updated_at = ?3
+             WHERE project_id = ?4 AND id = ?5 AND parent_id = ?6",
+            params![
+                target.to_string(),
+                position,
+                timestamp,
+                project.to_string(),
+                scene.id.to_string(),
+                source.to_string()
+            ],
+        )?;
+        if changed != 1 {
+            return Err(DocumentError::RevisionConflict);
+        }
+        compact_siblings(transaction, project, Some(source))?;
+        if index == order.len() {
+            return Ok(());
+        }
+    }
+    order.insert(index, scene.id);
+    write_order(transaction, project, Some(target), &order, timestamp)
 }
 
 fn write_order(

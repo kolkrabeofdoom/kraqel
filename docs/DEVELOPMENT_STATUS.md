@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Studio · Zielposition der offenen Szene · 1. Dezember 2026.** Der Manuskriptbaum bietet beim
+Verschieben die endgültige Position im eigenen oder einem anderen Kapitel an. Die Auswahl zeigt die
+nachfolgende Szene oder das Kapitelende. SQLite prüft die bei der Zielauswahl angezeigte Gliederung
+und speichert Kapitelwechsel und Reihenfolge in einer Transaktion. Bei einer zwischenzeitlich
+geänderten Struktur ist eine neue Auswahl erforderlich.
+
 **Studio · Offene Szene in ein anderes Kapitel verschieben · 1. Dezember 2026.** Eine explizite
 Zielauswahl bindet den Auftrag an die angezeigte Gliederung. SQLite prüft die Struktur und hängt die
 Szene in derselben Transaktion an das Ende des Zielkapitels. Reine Textänderungen sind dabei
