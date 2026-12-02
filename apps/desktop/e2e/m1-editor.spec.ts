@@ -562,6 +562,30 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await page.getByRole("button", { name: "Gefundene Szene öffnen" }).click();
   await expect(editor).toHaveText("Das ursprüngliche Ende.");
   await expect(newScene).toHaveClass(/\bactive\b/);
+  await page.getByRole("combobox", { name: "Suchbereich" }).selectOption("text");
+  const searchText = page.getByRole("searchbox", { name: "Suchtext im Manuskript" });
+  const search = page.getByRole("button", { name: "Szenentext durchsuchen" });
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-text-search", "1"));
+  await searchText.fill("ursprüngliche Ende");
+  await expect(matches).not.toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-text-search")))
+    .toBe("1");
+  await search.click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-text-search")))
+    .toBe("ready");
+  await searchText.fill("vor dem Wechsel");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-text-search");
+    window.dispatchEvent(new Event("kraqel-e2e-release-text-search"));
+  });
+  await expect(matches).not.toBeVisible();
+  await searchText.press("Enter");
+  await expect(matches.locator("option")).toHaveCount(2);
+  await matches.selectOption({ label: "2. Neues Ziel · 2. Szene 1" });
+  await page.getByRole("button", { name: "Gefundene Szene öffnen" }).click();
+  await expect(editor).toHaveText("Noch vor dem Wechsel geschrieben.");
 });
 
 test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({

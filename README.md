@@ -199,11 +199,13 @@ wenn sie sehr würdevoll kompiliert.
   „Projektübersicht“ vor dem Verlassen nach. „Im Projekt bleiben“ erhält die Möglichkeit zur
   Wiederholung. Mit „Auftrag beiseitelegen“ kannst du die Wiederholung im geöffneten Projekt
   ausdrücklich aufgeben. Eine bereits gespeicherte Fassung bleibt im Manuskript.
-- „Szene finden“ durchsucht die geladenen Kapitel- und Szenentitel lokal. Kapitel- und
-  Szenenposition unterscheiden gleichnamige Treffer. Wähle den gewünschten Treffer und dann
-  „Gefundene Szene öffnen“. Vor dem Wechsel sichert das Studio ausstehende Textänderungen.
+- „Szene finden“ durchsucht zunächst die geladenen Kapitel- und Szenentitel. Für eine Passage wählst
+  du im Suchbereich „Gespeicherter Szenentext“, gibst ein Wort oder eine Wortfolge ein und startest
+  die Suche. Der lokale Volltextindex berücksichtigt bereits gespeicherte Änderungen. Die
+  Trefferliste zeigt bis zu 100 Szenen in Manuskriptreihenfolge. Kapitel- und Szenenposition
+  unterscheiden gleichnamige Treffer. Wähle einen Treffer und dann „Gefundene Szene öffnen“. Vor dem
+  Wechsel sichert das Studio ausstehende Textänderungen.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
-- Volltextsuche über SQLite FTS5.
 
 ### Story-Bibel und Worldbuilding
 

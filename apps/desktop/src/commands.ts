@@ -315,6 +315,23 @@ export async function readManuscriptOutline(
   ).data;
 }
 
+export interface ManuscriptTextMatches {
+  readonly sceneIds: readonly EntityId[];
+  readonly truncated: boolean;
+}
+
+export async function searchManuscriptText(
+  projectId: ProjectId,
+  query: string,
+): Promise<ManuscriptTextMatches> {
+  return (
+    await callCommand<{ projectId: ProjectId; query: string }, ManuscriptTextMatches>(
+      "search_manuscript_text",
+      { projectId, query },
+    )
+  ).data;
+}
+
 export async function createDocument(input: CreateDocumentInput): Promise<DocumentNode> {
   const response = await callCommand<CreateDocumentInput, DocumentNode>("create_document", input);
   return response.data;

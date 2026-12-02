@@ -30,7 +30,9 @@ use kraqel_git_service::{
 };
 use kraqel_storage::{
     continuity_repository::{ContinuityError, ContinuityRepository},
-    document_repository::{DocumentError, DocumentRepository, ManuscriptPlacement, OutlineMove},
+    document_repository::{
+        DocumentError, DocumentRepository, ManuscriptPlacement, ManuscriptTextMatches, OutlineMove,
+    },
     media_repository::{MediaError, MediaRepository},
     project_manager::{
         PreparedHandoff, ProjectError, ProjectManager, SceneBasisComparison, SceneBasisReceipt,
@@ -119,6 +121,13 @@ struct CreateProjectRequest {
 #[serde(rename_all = "camelCase")]
 struct ProjectRequest {
     project_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ManuscriptTextSearchRequest {
+    project_id: ProjectId,
+    query: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -863,6 +872,28 @@ fn read_manuscript_outline(
     let nodes =
         read_manuscript_outline_impl(&state, request.request_id, &request.payload.project_id)?;
     Ok(CommandResponse::current(request.request_id, nodes))
+}
+
+#[tauri::command]
+async fn search_manuscript_text(
+    state: State<'_, AppState>,
+    request: CommandRequest<ManuscriptTextSearchRequest>,
+) -> Result<CommandResponse<ManuscriptTextMatches>, CommandError> {
+    require_current_contract(&request)?;
+    let id = request.request_id;
+    let project = request.payload.project_id;
+    let manager = manager(&state, id)?;
+    let matches = tauri::async_runtime::spawn_blocking(move || {
+        let mut opened = manager
+            .open_project_read_only(project.to_string())
+            .map_err(|error| map_project_error(id, &error))?;
+        DocumentRepository::new(opened.database_mut())
+            .search_manuscript_text(project, &request.payload.query)
+            .map_err(|error| map_document_error(id, &error))
+    })
+    .await
+    .map_err(|_| CommandError::internal(id))??;
+    Ok(CommandResponse::current(id, matches))
 }
 
 #[tauri::command]
@@ -4838,6 +4869,7 @@ pub fn run() {
             export_illustrated_manuscript,
             open_workspace,
             read_manuscript_outline,
+            search_manuscript_text,
             create_document,
             import_text_document,
             import_docx_document,

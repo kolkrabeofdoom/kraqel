@@ -782,6 +782,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
             )}
             {tree.some((chapter) => chapter.children.length > 0) && (
               <ManuscriptSceneFinder
+                key={workspace.project.id}
+                projectId={workspace.project.id}
                 chapters={tree}
                 disabled={positionChoiceProps.disabled}
                 onOpen={(id) => void leaveIfSaved(() => setActiveId(id))}

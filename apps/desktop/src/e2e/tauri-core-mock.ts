@@ -108,6 +108,7 @@ export class Channel<T> {
 const responseGates: Readonly<Record<string, readonly [string, string] | undefined>> = {
   create_document: ["kraqel-e2e-hold-create-document", "kraqel-e2e-release-create-document"],
   read_manuscript_outline: ["kraqel-e2e-hold-outline", "kraqel-e2e-release-outline"],
+  search_manuscript_text: ["kraqel-e2e-hold-text-search", "kraqel-e2e-release-text-search"],
   list_projects: ["kraqel-e2e-hold-project-list", "kraqel-e2e-release-project-list"],
   reorder_documents: ["kraqel-e2e-hold-order", "kraqel-e2e-release-order"],
   rename_document: ["kraqel-e2e-hold-rename", "kraqel-e2e-release-rename"],
@@ -430,6 +431,35 @@ function execute(
       return workspace(findProject(state, payload.projectId)).documents;
     case "open_workspace":
       return workspace(findProject(state, payload.projectId));
+    case "search_manuscript_text": {
+      const { documents } = findProject(state, payload.projectId);
+      const normalizeWords = (value: string) =>
+        (
+          value
+            .normalize("NFD")
+            .replace(/\p{M}/gu, "")
+            .toLowerCase()
+            .match(/[\p{L}\p{N}]+/gu) ?? []
+        ).join(" ");
+      const phrase = normalizeWords(String(payload.query));
+      const ordered = [...documents].sort(
+        (a, b) => a.node.position - b.node.position || a.node.id.localeCompare(b.node.id),
+      );
+      const ids = ordered
+        .filter(({ node }) => node.kind === "chapter")
+        .flatMap(({ node: chapter }) =>
+          ordered
+            .filter(
+              ({ node, plainText }) =>
+                node.kind === "scene" &&
+                node.parentId === chapter.id &&
+                phrase &&
+                ` ${normalizeWords(plainText)} `.includes(` ${phrase} `),
+            )
+            .map(({ node }) => node.id),
+        );
+      return { sceneIds: ids.slice(0, 100), truncated: ids.length > 100 };
+    }
     case "confirm_manuscript_copy":
     case "duplicate_manuscript": {
       const current = findProject(state, payload.projectId);

@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Studio · Gespeicherten Szenentext finden · 2. Dezember 2026.** Die Manuskriptleiste bietet
+zusätzlich zur sofortigen Titelsuche eine ausdrücklich gestartete Suche nach Wörtern oder Wortfolgen
+im gespeicherten Szenentext. Der schreibgeschützte Zugriff auf den lokalen SQLite-Index liefert bis
+zu 100 Szenenkennungen und einen Hinweis auf weitere Treffer. Die Oberfläche ordnet sie der
+geladenen Gliederung zu. Erst die ausdrückliche Auswahl öffnet eine Szene im Editor.
+
 **Studio · Fassungsauftrag beiseitelegen und Szene wiederfinden · 2. Dezember 2026.** Ein
 unbestätigter Kopierauftrag lässt sich nach einer ausdrücklichen Entscheidung im geöffneten Projekt
 beiseitelegen. Bereits angelegte Fassungen bleiben erhalten. Die Titelsuche in der Manuskriptleiste

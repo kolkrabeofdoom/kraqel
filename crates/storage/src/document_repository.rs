@@ -21,6 +21,8 @@ pub(crate) use copy_receipt::COPY_RECEIPT_SCHEMA;
 pub use copying::ManuscriptPlacement;
 mod deletion;
 pub use deletion::DeletePreview;
+mod search;
+pub use search::ManuscriptTextMatches;
 
 pub(crate) const MAX_EDITOR_DOCUMENT_BYTES: usize = 5 * 1024 * 1024;
 
@@ -1353,6 +1355,61 @@ mod tests {
 
     use super::{DocumentError, DocumentRepository};
     use crate::project_manager::ProjectManager;
+
+    #[test]
+    fn text_search_reads_only_matching_scene_ids_in_outline_order() {
+        let root = tempdir().unwrap();
+        let manager = ProjectManager::new(root.path()).unwrap();
+        let project = project();
+        let mut opened = manager.create_project("projekt", &project).unwrap();
+        let mut repo = DocumentRepository::new(opened.database_mut());
+        let first = repo
+            .create(project.id, None, DocumentKind::Chapter, "Eins")
+            .unwrap();
+        let second = repo
+            .create(project.id, None, DocumentKind::Chapter, "Zwei")
+            .unwrap();
+        let phrase = content("Grün OR Blau");
+        let later = repo
+            .create_scene_with_content(project.id, second.id, "Später", &phrase)
+            .unwrap();
+        repo.create_scene_with_content(project.id, first.id, "Grün OR Blau", &content("Grün"))
+            .unwrap();
+        let mut expected = Vec::new();
+        for _ in 0..100 {
+            expected.push(
+                repo.create_scene_with_content(project.id, first.id, "Szene", &phrase)
+                    .unwrap()
+                    .id,
+            );
+        }
+        let mut opened = manager.open_project_read_only("projekt").unwrap();
+        let repo = DocumentRepository::new(opened.database_mut());
+        let matches = repo
+            .search_manuscript_text(project.id, "  grun \"OR\" blau  ")
+            .unwrap();
+        assert!(matches.truncated);
+        assert_eq!(matches.scene_ids, expected);
+        assert!(!matches.scene_ids.contains(&later.id));
+        assert!(
+            repo.search_manuscript_text(ProjectId::new(), "blau")
+                .unwrap()
+                .scene_ids
+                .is_empty()
+        );
+        assert!(
+            repo.search_manuscript_text(project.id, "Zwei")
+                .unwrap()
+                .scene_ids
+                .is_empty()
+        );
+        for invalid in [" ", "a\0b", &"ä".repeat(201)] {
+            assert!(matches!(
+                repo.search_manuscript_text(project.id, invalid),
+                Err(DocumentError::InvalidInput)
+            ));
+        }
+    }
 
     #[test]
     fn export_selection_reads_confirmed_bodies_from_one_snapshot() {
