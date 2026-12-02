@@ -1,5 +1,28 @@
 # Abhängigkeitswarnungen vom 25. November 2026
 
+## Nachprüfung am 2. Dezember
+
+GitHub führte für main die offenen Meldungen #6 bis #9. Auf dem PR-Stand `fa6b9e9` kam die
+betroffene Version `cookie 0.18.2` über Tauri, tauri-runtime und Wry hinzu. Die Aktualisierung auf
+`0.18.3` ändert nur Version und Prüfsumme dieses Pakets im Root-Lockfile. Die Meldung betrifft
+verschlüsselte Cookies in bestimmten Prozessen nach einem Unix-Fork. Auf Windows greift diese
+Bedingung laut Advisory nicht. Der Windows-Desktop aktiviert das Default-Feature von cookie.
+[Meldung #9](https://github.com/kolkrabeofdoom/kraqel/security/dependabot/9) ·
+[Herstellerhinweis](https://github.com/advisories/GHSA-8wcq-xq25-7fhm)
+
+Die drei älteren Meldungen sind unten einzeln beschrieben. Im PR liegen lopdf 0.47.0 und beide
+minimatch-Versionen (11.0.9 und 3.1.5) außerhalb ihrer gemeldeten Bereiche. glib 0.18.5 bleibt im
+Linux-GTK-Pfad betroffen. Für diesen Pfad steht der kompatible Wechsel der Elternpakete oder der
+Nachweis eines Backports aus. Die separaten Rust-Lockfiles der Forschungsprogramme enthalten keine
+der drei gemeldeten Rust-Abhängigkeiten.
+
+SHA-256 von `Cargo.lock` vor dem Patch:
+`bf9921bed6f5dbfef897408356320efc1f74cca3993c54525026d6284a28e15d`, danach:
+`168fe1e18e37a0529dc704fb421c86adf461f94bd39ab2f06d3450ed0dd10034`. Für `pnpm-lock.yaml` gilt
+weiterhin die unten aufgeführte Prüfsumme des Entwicklungsstands.
+
+## Prüfung am 25. November
+
 GitHub meldete beim lesenden Abruf drei offene Dependabot-Warnungen für main, Revision
 `7adb2b8b952e83450d0d5bfe63ac3e0193aad85e`. Verglichen wurde der lokale Entwicklungsstand
 `a4b5a2cf4842b67d25108bf5b2e5322339889f01`. Die geprüften Lockfiles entsprachen diesem Commit. Die
