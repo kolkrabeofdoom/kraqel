@@ -208,6 +208,9 @@ wenn sie sehr würdevoll kompiliert.
   erste gefundene Passage im geöffneten Text. Mit „Vorherige Fundstelle“ und „Nächste Fundstelle“
   wechselst du zwischen den Vorkommen. Nach dem Weiterschreiben kannst du mit „Fundstellen erneut
   prüfen“ den aktuellen Entwurf durchsuchen.
+- Über „Fundstelle bearbeiten“ kannst du die ausgewählte Passage durch Klartext ersetzen. Das
+  funktioniert innerhalb eines einheitlich formatierten Textlaufs. „Rückgängig“ stellt die Passage
+  wieder her. „Fundstellen schließen“ bringt den Schreibcursor zurück in den Editor.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 
 ### Story-Bibel und Worldbuilding

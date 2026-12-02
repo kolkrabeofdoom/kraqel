@@ -937,6 +937,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 projectId={workspace.project.id}
                 stored={stored}
                 passage={activeScene.passage}
+                onClosePassage={() => selectScene(stored.node.id)}
                 title={activeOutlineNode?.title ?? stored.node.title}
                 onDraftCopied={(copy) => {
                   setWorkspace((current) => ({
@@ -1462,6 +1463,7 @@ function RichTextEditor({
   projectId,
   stored,
   passage,
+  onClosePassage,
   title,
   onDraftCopied,
   onRevision,
@@ -1471,6 +1473,7 @@ function RichTextEditor({
   readonly projectId: Workspace["project"]["id"];
   readonly stored: StoredDocument;
   readonly passage: { readonly query: string } | null;
+  readonly onClosePassage: () => void;
   readonly title: string;
   readonly onDraftCopied: (copy: StoredDocument) => void;
   readonly onEdit: () => void;
@@ -1718,7 +1721,17 @@ function RichTextEditor({
         </button>
       </div>
       {editor && <ScreenplayControls editor={editor} />}
-      {editor && passage && <ManuscriptPassageNavigation editor={editor} request={passage} />}
+      {editor && passage && (
+        <ManuscriptPassageNavigation
+          editor={editor}
+          request={passage}
+          onClose={() => {
+            editor.commands.setTextSelection(editor.state.selection.to);
+            editor.view.focus();
+            onClosePassage();
+          }}
+        />
+      )}
       <EditorContent editor={editor} className="tiptap-surface" />
     </div>
   );

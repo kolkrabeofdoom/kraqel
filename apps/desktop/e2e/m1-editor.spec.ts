@@ -607,6 +607,55 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await expect(editor).toHaveText("Nachtrag vor dem Wechsel.");
 });
 
+test("Einzelne Fundstelle ersetzt wörtlichen Text und erhält Formatierung und Rückgängig", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Projektname").fill("Federprobe");
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  const editor = page.getByRole("textbox", { name: "Text von Szene 1" });
+  await editor.fill("Graue");
+  await editor.press("Control+End");
+  await editor.press("Control+b");
+  await page.keyboard.insertText(" Feder. Graue Feder.");
+  await expect(editor.locator("strong")).toHaveText(" Feder. Graue Feder.");
+  await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible();
+  await page.getByText("Szene finden", { exact: true }).click();
+  await page.getByLabel("Suchbereich").selectOption("text");
+  await page.getByLabel("Suchtext im Manuskript").fill("Graue Feder");
+  await page.getByRole("button", { name: "Szenentext durchsuchen" }).click();
+  await page.getByLabel("Gefundene Szenen").selectOption({ label: "1. Kapitel 1 · 1. Szene 1" });
+  await page.getByRole("button", { name: "Gefundene Szene öffnen" }).click();
+  await expect(page.getByText("Fundstelle 1 von 2", { exact: true })).toBeVisible();
+  const edit = page.getByText("Fundstelle bearbeiten", { exact: true });
+  const replace = page.getByRole("button", { name: "Diese Fundstelle ersetzen" });
+  await edit.click();
+  await expect(
+    page.getByText(/Diese Fundstelle umfasst unterschiedliche Formatierungen/),
+  ).toBeVisible();
+  await expect(replace).toHaveCount(0);
+  await page.getByRole("button", { name: "Nächste Fundstelle" }).click();
+  await edit.click();
+  await expect(replace).toBeDisabled();
+  await page.getByLabel("Ersatztext").fill("<i>Nacht</i>");
+  await editor.press("Control+End");
+  await expect(replace).toHaveCount(0);
+  await page.getByRole("button", { name: "Fundstelle erneut markieren" }).click();
+  await replace.click();
+  await expect(editor).toHaveText("Graue Feder. <i>Nacht</i>.");
+  await expect(editor.locator("strong")).toHaveText(" Feder. <i>Nacht</i>.");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  await expect(editor).toHaveText("Graue Feder. Graue Feder.");
+  await expect(editor.locator("strong")).toHaveText(" Feder. Graue Feder.");
+  await page.getByRole("button", { name: "Fundstellen erneut prüfen" }).click();
+  await expect
+    .poll(() => editor.evaluate(() => window.getSelection()?.toString()))
+    .toBe("Graue Feder");
+  await page.getByRole("button", { name: "Fundstellen schließen" }).click();
+  await expect(editor).toBeFocused();
+  await expect.poll(() => editor.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true);
+});
+
 test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({
   page,
 }) => {

@@ -1682,6 +1682,23 @@ button.scene-button.active {
   margin: 0;
 }
 
+.manuscript-passage-navigation details[open] {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.manuscript-passage-navigation details label {
+  display: grid;
+  gap: 0.3rem;
+  max-inline-size: 32rem;
+  margin-block: 0.5rem;
+}
+
+.manuscript-passage-navigation input {
+  width: 100%;
+  min-width: 0;
+}
+
 .ProseMirror::highlight(kraqel-passage) {
   color: #183235;
   background-color: #ffe091;

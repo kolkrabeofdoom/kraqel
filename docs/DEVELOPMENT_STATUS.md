@@ -1,5 +1,10 @@
 # Entwicklungsstatus
 
+**Studio · Einzelne Fundstelle im Entwurf ersetzen · 2. Dezember 2026.** Eine ausdrücklich
+ausgewählte Fundstelle lässt sich im geöffneten Editor durch Klartext ersetzen. Der Auftrag prüft
+das aktuelle Dokument, die Auswahl und die Formatgrenzen. Die Änderung läuft über Editorhistorie und
+Autosave. Die Fundstellenleiste lässt sich zum Weiterschreiben schließen.
+
 **Studio · Fundstellen im geöffneten Szenentext · 2. Dezember 2026.** Beim ausdrücklichen Öffnen
 eines Szenentexttreffers sucht der Editor die Wortfolge im aktuellen Dokument und markiert die erste
 passende Stelle. Die Navigation bleibt an diese Szene gebunden. Textänderungen verwerfen die
