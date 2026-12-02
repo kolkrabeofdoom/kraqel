@@ -1391,18 +1391,10 @@ mod tests {
         assert!(matches.truncated);
         assert_eq!(matches.scene_ids, expected);
         assert!(!matches.scene_ids.contains(&later.id));
-        assert!(
-            repo.search_manuscript_text(ProjectId::new(), "blau")
-                .unwrap()
-                .scene_ids
-                .is_empty()
-        );
-        assert!(
-            repo.search_manuscript_text(project.id, "Zwei")
-                .unwrap()
-                .scene_ids
-                .is_empty()
-        );
+        for (id, query) in [(ProjectId::new(), "blau"), (project.id, "Zwei")] {
+            let result = repo.search_manuscript_text(id, query).unwrap();
+            assert_eq!(result.scene_ids, []);
+        }
         for invalid in [" ", "a\0b", &"ä".repeat(201)] {
             assert!(matches!(
                 repo.search_manuscript_text(project.id, invalid),
