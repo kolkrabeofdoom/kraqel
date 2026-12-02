@@ -204,7 +204,10 @@ wenn sie sehr würdevoll kompiliert.
   die Suche. Der lokale Volltextindex berücksichtigt bereits gespeicherte Änderungen. Die
   Trefferliste zeigt bis zu 100 Szenen in Manuskriptreihenfolge. Kapitel- und Szenenposition
   unterscheiden gleichnamige Treffer. Wähle einen Treffer und dann „Gefundene Szene öffnen“. Vor dem
-  Wechsel sichert das Studio ausstehende Textänderungen.
+  Wechsel sichert das Studio ausstehende Textänderungen. Bei einem Szenentexttreffer markiert es die
+  erste gefundene Passage im geöffneten Text. Mit „Vorherige Fundstelle“ und „Nächste Fundstelle“
+  wechselst du zwischen den Vorkommen. Nach dem Weiterschreiben kannst du mit „Fundstellen erneut
+  prüfen“ den aktuellen Entwurf durchsuchen.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 
 ### Story-Bibel und Worldbuilding

@@ -1670,6 +1670,23 @@ button.scene-button.active {
   color: #0c7772;
 }
 
+.manuscript-passage-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.65rem;
+}
+
+.manuscript-passage-navigation [role="status"] {
+  margin: 0;
+}
+
+.ProseMirror::highlight(kraqel-passage) {
+  color: #183235;
+  background-color: #ffe091;
+}
+
 .editor-toolbar {
   display: flex;
   flex-wrap: wrap;

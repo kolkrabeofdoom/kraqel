@@ -1,5 +1,10 @@
 # Entwicklungsstatus
 
+**Studio · Fundstellen im geöffneten Szenentext · 2. Dezember 2026.** Beim ausdrücklichen Öffnen
+eines Szenentexttreffers sucht der Editor die Wortfolge im aktuellen Dokument und markiert die erste
+passende Stelle. Die Navigation bleibt an diese Szene gebunden. Textänderungen verwerfen die
+ermittelten Positionen. Eine erneute Prüfung im offenen Entwurf braucht keinen Datenbankaufruf.
+
 **Studio · Gespeicherten Szenentext finden · 2. Dezember 2026.** Die Manuskriptleiste bietet
 zusätzlich zur sofortigen Titelsuche eine ausdrücklich gestartete Suche nach Wörtern oder Wortfolgen
 im gespeicherten Szenentext. Der schreibgeschützte Zugriff auf den lokalen SQLite-Index liefert bis

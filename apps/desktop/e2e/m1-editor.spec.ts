@@ -524,11 +524,13 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
     "Szene 2",
     "Szene 3",
   ]);
-  await editor.fill("Noch vor dem Wechsel geschrieben.");
+  const editedEnding =
+    "Noch vor dem Wechsel geschrieben. Vor dem WECHSEL stand hier etwas anderes.";
+  await editor.fill(editedEnding);
   await page.getByRole("button", { name: "Szenenfassung öffnen", exact: true }).click();
   await expect(editor).toHaveText("Das ursprüngliche Ende.");
   await renamed.locator(".scene-button").nth(1).click();
-  await expect(editor).toHaveText("Noch vor dem Wechsel geschrieben.");
+  await expect(editor).toHaveText(editedEnding);
 
   await source.selectOption(originalScene);
   await title.fill("Weitere Fassung");
@@ -548,7 +550,7 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await expect(source).toHaveValue("");
   await expect(title).toHaveValue("");
   await expect(retryCopy).toHaveCount(0);
-  await expect(editor).toHaveText("Noch vor dem Wechsel geschrieben.");
+  await expect(editor).toHaveText(editedEnding);
   await other.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
   await expect(other.locator(".tree-chapter").first().locator(".scene-button")).toHaveText([
     "Szene 1",
@@ -585,7 +587,24 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await expect(matches.locator("option")).toHaveCount(2);
   await matches.selectOption({ label: "2. Neues Ziel · 2. Szene 1" });
   await page.getByRole("button", { name: "Gefundene Szene öffnen" }).click();
-  await expect(editor).toHaveText("Noch vor dem Wechsel geschrieben.");
+  await expect(editor).toHaveText(editedEnding);
+  const selectedPassage = () => editor.evaluate(() => window.getSelection()?.toString());
+  await expect(editor).toBeFocused();
+  await expect.poll(selectedPassage).toBe("vor dem Wechsel");
+  const nextPassage = page.getByRole("button", { name: "Nächste Fundstelle", exact: true });
+  const highlightedPassage = () =>
+    editor.evaluate(() => Array.from(CSS.highlights.get("kraqel-passage") ?? [], String).join(""));
+  await nextPassage.focus();
+  await page.keyboard.press("Enter");
+  await expect(nextPassage).toBeFocused();
+  await expect(page.getByText("Fundstelle 2 von 2", { exact: true })).toBeVisible();
+  await expect.poll(highlightedPassage).toBe("Vor dem WECHSEL");
+  await page.getByRole("button", { name: "Vorherige Fundstelle", exact: true }).click();
+  await expect.poll(highlightedPassage).toBe("vor dem Wechsel");
+  await editor.fill("Nachtrag vor dem Wechsel.");
+  await page.getByRole("button", { name: "Fundstellen erneut prüfen", exact: true }).click();
+  await expect(page.getByText("Fundstelle 1 von 1", { exact: true })).toBeVisible();
+  await expect(editor).toHaveText("Nachtrag vor dem Wechsel.");
 });
 
 test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({

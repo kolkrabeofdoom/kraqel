@@ -12,7 +12,7 @@ export function ManuscriptSceneFinder({
   readonly projectId: ProjectId;
   readonly chapters: readonly DocumentTreeNode[];
   readonly disabled: boolean;
-  readonly onOpen: (id: EntityId) => void;
+  readonly onOpen: (id: EntityId, passageQuery?: string) => void;
 }) {
   const [scope, setScope] = useState<"title" | "text">("title");
   const [query, setQuery] = useState("");
@@ -137,7 +137,7 @@ export function ManuscriptSceneFinder({
                 type="button"
                 className="compact secondary"
                 disabled={disabled || !selected}
-                onClick={() => selected && onOpen(selected.id)}
+                onClick={() => selected && onOpen(selected.id, result ? query.trim() : undefined)}
               >
                 Gefundene Szene öffnen
               </button>

@@ -1,5 +1,6 @@
 import { ManuscriptPositionSelect } from "./ManuscriptPositionSelect";
 import { ManuscriptSceneFinder } from "./ManuscriptSceneFinder";
+import { ManuscriptPassageNavigation } from "./ManuscriptPassageNavigation";
 import { ManuscriptCopyForm, type ManuscriptCopyAttempt } from "./ManuscriptCopyForm";
 import { DeleteConfirmation } from "./DeleteConfirmation";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
@@ -137,9 +138,16 @@ const unconfirmedReceiptError =
 export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspaceProps) {
   const [workspace, setWorkspace] = useState<StudioWorkspace>(initialWorkspace);
   const tree = useMemo(() => buildDocumentTree(workspace.documents), [workspace.documents]);
-  const [activeId, setActiveId] = useState<EntityId | null>(
-    () => tree.find((chapter) => chapter.children.length > 0)?.children[0]?.id ?? null,
-  );
+  const [activeScene, setActiveScene] = useState<{
+    id: EntityId | null;
+    passage: { query: string } | null;
+  }>(() => ({
+    id: tree.find((chapter) => chapter.children.length > 0)?.children[0]?.id ?? null,
+    passage: null,
+  }));
+  const activeId = activeScene.id;
+  const selectScene = (id: EntityId | null, passageQuery?: string) =>
+    setActiveScene({ id, passage: passageQuery ? { query: passageQuery } : null });
   const [stored, setStored] = useState<StoredDocument | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [failedScene, setFailedScene] = useState<EntityId | null>(null);
@@ -195,6 +203,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       if (closesOutline && titleBlocksRemoval()) return;
       setSceneNotice("");
       setDocxChapter(null);
+      if (closesOutline)
+        setActiveScene((current) => (current.passage ? { ...current, passage: null } : current));
       leave();
     }
   };
@@ -213,7 +223,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   };
   const closeSceneAndRefresh = () =>
     void leaveIfSaved(() => {
-      setActiveId(null);
+      selectScene(null);
       setError(null);
       requestOutline();
       outlineHeading.current?.focus();
@@ -360,7 +370,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         documents: includeCreatedNode(current.documents, node),
       }));
       if (sceneActivity.current === initialActivity) {
-        setActiveId(node.id);
+        selectScene(node.id);
         setError(null);
       } else {
         setSceneNotice("Die neue Szene ist im Manuskriptbaum verfügbar.");
@@ -600,7 +610,9 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         ...current,
         documents: current.documents.filter(({ id }) => !deleted.has(id)),
       }));
-      setActiveId((current) => (current && deleted.has(current) ? null : current));
+      setActiveScene((current) =>
+        current.id && deleted.has(current.id) ? { id: null, passage: null } : current,
+      );
       setStored((current) => (current && deleted.has(current.node.id) ? null : current));
       setError(null);
       if (document.activeElement === trigger) outlineHeading.current?.focus();
@@ -786,7 +798,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 projectId={workspace.project.id}
                 chapters={tree}
                 disabled={positionChoiceProps.disabled}
-                onOpen={(id) => void leaveIfSaved(() => setActiveId(id))}
+                onOpen={(id, query) => void leaveIfSaved(() => selectScene(id, query))}
               />
             )}
             <div
@@ -801,7 +813,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   chapter={chapter}
                   misplacedTitleIds={workspace.misplacedTitleIds}
                   activeId={activeId}
-                  onSelect={(id) => void leaveIfSaved(() => setActiveId(id))}
+                  onSelect={(id) => void leaveIfSaved(() => selectScene(id))}
                   onAddScene={addScene}
                   onImportScene={importScene}
                   onImportDocx={(id) => void leaveIfSaved(() => setDocxChapter(id))}
@@ -909,7 +921,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   <button
                     type="button"
                     className="compact secondary"
-                    onClick={() => void leaveIfSaved(() => setActiveId(copySceneId))}
+                    onClick={() => void leaveIfSaved(() => selectScene(copySceneId))}
                   >
                     {createdCopy.kind === "chapter"
                       ? "Erste Szene der Kapitelfassung öffnen"
@@ -924,6 +936,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 key={stored.node.id}
                 projectId={workspace.project.id}
                 stored={stored}
+                passage={activeScene.passage}
                 title={activeOutlineNode?.title ?? stored.node.title}
                 onDraftCopied={(copy) => {
                   setWorkspace((current) => ({
@@ -934,7 +947,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   setError(null);
                   setDocxChapter(null);
                   setSceneNotice("Der Entwurf wurde als eigene Szene gespeichert.");
-                  setActiveId(copy.node.id);
+                  selectScene(copy.node.id);
                 }}
                 onEdit={noteSceneActivity}
                 onRevision={updateDocumentRevision}
@@ -962,7 +975,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           documents={workspace.documents}
           activeDocumentId={activeId}
           onSelectDocument={(id) => {
-            setActiveId(id);
+            selectScene(id);
             setView("manuscript");
           }}
         />
@@ -970,7 +983,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         <PlotBoard
           projectId={workspace.project.id}
           onSelectDocument={(id) => {
-            setActiveId(id);
+            selectScene(id);
             setView("manuscript");
           }}
         />
@@ -980,7 +993,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           documents={workspace.documents}
           activeDocumentId={activeId}
           onSelectDocument={(id) => {
-            setActiveId(id);
+            selectScene(id);
             setView("manuscript");
           }}
         />
@@ -988,7 +1001,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         <Continuity
           projectId={workspace.project.id}
           onSelectDocument={(id) => {
-            setActiveId(id);
+            selectScene(id);
             setView("manuscript");
           }}
         />
@@ -998,7 +1011,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           documents={workspace.documents}
           activeDocumentId={activeId}
           onSelectDocument={(id) => {
-            setActiveId(id);
+            selectScene(id);
             setView("manuscript");
           }}
         />
@@ -1448,6 +1461,7 @@ function TreeNodeLabel({
 function RichTextEditor({
   projectId,
   stored,
+  passage,
   title,
   onDraftCopied,
   onRevision,
@@ -1456,6 +1470,7 @@ function RichTextEditor({
 }: {
   readonly projectId: Workspace["project"]["id"];
   readonly stored: StoredDocument;
+  readonly passage: { readonly query: string } | null;
   readonly title: string;
   readonly onDraftCopied: (copy: StoredDocument) => void;
   readonly onEdit: () => void;
@@ -1703,6 +1718,7 @@ function RichTextEditor({
         </button>
       </div>
       {editor && <ScreenplayControls editor={editor} />}
+      {editor && passage && <ManuscriptPassageNavigation editor={editor} request={passage} />}
       <EditorContent editor={editor} className="tiptap-surface" />
     </div>
   );
