@@ -1,21 +1,28 @@
-import type { ProjectId } from "@kraqel/domain";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import type { DocumentNode, ProjectId } from "@kraqel/domain";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   commitProjectSnapshot,
   createProjectSnapshot,
   exportProjectArchive,
+  prepareProjectHandoff,
   getVersionControlDiff,
   getVersionControlStatus,
   validateProjectSnapshot,
+  type Workspace,
   type SnapshotSummary,
   type VersionControlStatus,
 } from "./commands";
 
+import { HandoffComparison } from "./HandoffComparison";
+import { SceneBasisPanel } from "./SceneBasisPanel";
+
 interface VersionControlProps {
   readonly projectId: ProjectId;
+  readonly documents: readonly DocumentNode[];
+  readonly onActivated: (workspace: Workspace) => void;
 }
 
-export function VersionControl({ projectId }: VersionControlProps) {
+export function VersionControl({ projectId, documents, onActivated }: VersionControlProps) {
   const [status, setStatus] = useState<VersionControlStatus | null>(null);
   const [summary, setSummary] = useState<SnapshotSummary | null>(null);
   const [diff, setDiff] = useState("");
@@ -24,19 +31,31 @@ export function VersionControl({ projectId }: VersionControlProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [readFailed, setReadFailed] = useState(false);
+  const readGeneration = useRef(0);
   const refresh = useCallback(async () => {
-    const nextStatus = await getVersionControlStatus(projectId);
-    setStatus(nextStatus);
-    setDiff(nextStatus.initialized ? await getVersionControlDiff(projectId) : "");
+    const generation = ++readGeneration.current;
+    try {
+      const nextStatus = await getVersionControlStatus(projectId);
+      if (generation !== readGeneration.current) return;
+      const nextDiff = nextStatus.initialized ? await getVersionControlDiff(projectId) : "";
+      if (generation !== readGeneration.current) return;
+      setReadFailed(false);
+      setStatus(nextStatus);
+      setDiff(nextDiff);
+    } catch {
+      if (generation !== readGeneration.current) return;
+      setReadFailed(true);
+      setStatus(null);
+      setDiff("");
+      setError("Der lokale Versionsstand konnte nicht geladen werden.");
+    }
   }, [projectId]);
 
   useEffect(() => {
-    let active = true;
-    void refresh().catch(() => {
-      if (active) setError("Der lokale Versionsstand konnte nicht geladen werden.");
-    });
+    void refresh();
     return () => {
-      active = false;
+      readGeneration.current++;
     };
   }, [refresh]);
 
@@ -91,14 +110,33 @@ export function VersionControl({ projectId }: VersionControlProps) {
     }
   };
 
+  const prepareHandoff = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { folder, manifestSha256, sceneBasisSha256 } = await prepareProjectHandoff(projectId);
+      setNotice(
+        `Übernahme vorbereitet. Die lokale Arbeitskopie liegt im Projektordner unter backups/${folder}. SHA-256 des Inventars: ${manifestSha256}. SHA-256 der beiliegenden Szenenbasis: ${sceneBasisSha256}`,
+      );
+    } catch {
+      setError(
+        "Die Übernahme konnte nicht vorbereitet werden. Prüfe, ob das Projekt verfügbar ist und die verwendeten Bilder vollständig sind.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const commit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy || !message.trim() || !status?.initialized || status.clean) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const result = await commitProjectSnapshot(projectId, message);
-      setMessage("");
+      setMessage((current) => (current === message ? "" : current));
       await refresh();
       setNotice(`Snapshot wurde als ${result.commitId.slice(0, 12)} versioniert.`);
     } catch {
@@ -142,13 +180,42 @@ export function VersionControl({ projectId }: VersionControlProps) {
         </div>
       </header>
 
+      <section className="version-panel" aria-labelledby="handoff-title">
+        <h3 id="handoff-title">Lokale Arbeitskopie</h3>
+        <p>
+          Bereitet den gespeicherten Projektstand samt verwendeten Bildern für die Übernahme vor.
+          Die Kopie liegt unverschlüsselt im lokalen Sicherungsordner.
+        </p>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => void prepareHandoff()}
+        >
+          Übernahme vorbereiten
+        </button>
+      </section>
+
+      <HandoffComparison key={`incoming-${projectId}`} projectId={projectId} />
+
+      <SceneBasisPanel
+        key={projectId}
+        projectId={projectId}
+        documents={documents}
+        onActivated={onActivated}
+      />
+
       <div className="version-status" aria-live="polite">
         <strong>
-          {!status?.initialized
-            ? "Noch nicht initialisiert"
-            : status.clean
-              ? "Snapshot ist unverändert"
-              : `${status.changedFiles.length} Änderung(en) bereit`}
+          {!status
+            ? readFailed
+              ? "Versionsstand nicht verfügbar"
+              : "Versionsstand wird geladen …"
+            : !status.initialized
+              ? "Noch nicht initialisiert"
+              : status.clean
+                ? "Snapshot ist unverändert"
+                : `${status.changedFiles.length} Änderung(en) bereit`}
         </strong>
         {status?.head ? <span>Letzter Commit: {status.head.slice(0, 12)}</span> : null}
         {summary ? (
@@ -158,8 +225,35 @@ export function VersionControl({ projectId }: VersionControlProps) {
         ) : null}
       </div>
 
-      {notice ? <p className="success-banner">{notice}</p> : null}
-      {error ? <p className="error-banner">{error}</p> : null}
+      {notice ? (
+        <p className="success-banner" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {readFailed && (
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await refresh();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Versionsstand erneut laden
+        </button>
+      )}
 
       <div className="version-grid">
         <section className="version-panel" aria-labelledby="changes-title">
@@ -173,7 +267,7 @@ export function VersionControl({ projectId }: VersionControlProps) {
               ))}
             </ul>
           ) : (
-            <p>Keine freigegebenen Änderungen.</p>
+            <p>{status ? "Keine freigegebenen Änderungen." : "Dateiliste ausstehend."}</p>
           )}
         </section>
 
@@ -188,15 +282,21 @@ export function VersionControl({ projectId }: VersionControlProps) {
             onChange={(event) => setMessage(event.currentTarget.value)}
             placeholder="Was hat sich fachlich geändert?"
           />
-          <button type="submit" disabled={busy || !status?.initialized || status.clean}>
+          <button
+            type="submit"
+            disabled={busy || !message.trim() || !status?.initialized || status.clean}
+          >
             Commit erstellen
           </button>
         </form>
       </div>
 
       <section className="diff-panel" aria-labelledby="diff-title">
-        <h3 id="diff-title">Unified Diff</h3>
-        <pre tabIndex={0}>{diff || "Noch kein Diff vorhanden."}</pre>
+        <h3 id="diff-title">Geänderte Zeilen je Datei</h3>
+        {diff && <p>Hinzugefügt · entfernt · Dateipfad</p>}
+        <pre tabIndex={0}>
+          {status ? diff || "Keine geänderten Zeilen." : "Zeilenübersicht ausstehend."}
+        </pre>
       </section>
     </section>
   );

@@ -175,9 +175,43 @@ wenn sie sehr würdevoll kompiliert.
 - Rich-Text-Editor auf Basis von Tiptap/ProseMirror mit versioniertem JSON-Dokumentformat.
 - Szenengebundenes Undo/Redo, Wortzählung und Fokusmodus.
 - Entprelltes, serialisiertes Autosave mit optimistischer Revisionsprüfung.
-- Konfliktgeprüftes Umbenennen, Umordnen und Löschen von Dokumenten.
+- Bei konkurrierenden Änderungen an Titel, Reihenfolge oder Löschumfang lädt das Studio die lokale
+  Gliederung zum Vergleich. Prüfe den neuen Stand, bevor du den Auftrag erneut auslöst. Eine in ein
+  anderes Kapitel verschobene Szene ist vor Umbenennen und Löschen aus der alten Ansicht geschützt.
+  Einen offenen Titelentwurf kannst du vor dem Abbrechen aus dem Eingabefeld kopieren.
+- Unter dem Manuskriptbaum lassen sich Zielkapitel und Zielposition der offenen Szene wählen. Du
+  kannst sie vor einer bestimmten Szene oder am Kapitelende einordnen, auch innerhalb desselben
+  Kapitels. Text und Rückgängig-Verlauf bleiben im offenen Editor erhalten.
+- Unter „Kapitel einordnen“ kannst du ein ganzes Kapitel samt Szenen vor ein anderes Kapitel oder
+  ans Manuskriptende verschieben.
+- Unter „Manuskriptfassung anlegen“ kannst du einer unabhängigen Kopie einer Szene oder eines ganzen
+  Kapitels einen eigenen Titel geben. Bei einer Szenenfassung ist das Quellkapitel vorausgewählt. Du
+  kannst ein anderes Zielkapitel wählen. Für Szenen- und Kapitelfassungen lässt sich die Position
+  direkt beim Anlegen wählen. Vorausgewählt ist das Kapitel- bzw. Manuskriptende. „Fassung im Baum
+  anzeigen“ führt direkt zum neuen Eintrag. Gleichnamige Szenenvorlagen zeigen ihre Position im
+  Kapitel. Über die Erfolgsmeldung kannst du die neue Szenenfassung oder die erste Szene einer
+  Kapitelfassung direkt öffnen. Dabei werden ausstehende Änderungen im bisherigen Editor zuerst
+  gespeichert. Die Kopie enthält den gespeicherten Text samt Formatierung. Verknüpfungen bleiben
+  beim Original. Fehlt die Bestätigung, kannst du mit „Fassung nur prüfen“ nachsehen, ob die Fassung
+  bereits gespeichert wurde. Ein Treffer lässt sich auch nach einem Titel- oder Positionswechsel
+  öffnen oder im Baum anzeigen. Fehlt der Beleg, bleibt „Fassungsauftrag erneut ausführen“
+  verfügbar. Erst diese Aktion darf die Fassung anlegen. Solange die Bestätigung fehlt, fragt
+  „Projektübersicht“ vor dem Verlassen nach. „Im Projekt bleiben“ erhält die Möglichkeit zur
+  Wiederholung. Mit „Auftrag beiseitelegen“ kannst du die Wiederholung im geöffneten Projekt
+  ausdrücklich aufgeben. Eine bereits gespeicherte Fassung bleibt im Manuskript.
+- „Szene finden“ durchsucht zunächst die geladenen Kapitel- und Szenentitel. Für eine Passage wählst
+  du im Suchbereich „Gespeicherter Szenentext“, gibst ein Wort oder eine Wortfolge ein und startest
+  die Suche. Der lokale Volltextindex berücksichtigt bereits gespeicherte Änderungen. Die
+  Trefferliste zeigt bis zu 100 Szenen in Manuskriptreihenfolge. Kapitel- und Szenenposition
+  unterscheiden gleichnamige Treffer. Wähle einen Treffer und dann „Gefundene Szene öffnen“. Vor dem
+  Wechsel sichert das Studio ausstehende Textänderungen. Bei einem Szenentexttreffer markiert es die
+  erste gefundene Passage im geöffneten Text. Mit „Vorherige Fundstelle“ und „Nächste Fundstelle“
+  wechselst du zwischen den Vorkommen. Nach dem Weiterschreiben kannst du mit „Fundstellen erneut
+  prüfen“ den aktuellen Entwurf durchsuchen.
+- Über „Fundstelle bearbeiten“ kannst du die ausgewählte Passage durch Klartext ersetzen. Das
+  funktioniert innerhalb eines einheitlich formatierten Textlaufs. „Rückgängig“ stellt die Passage
+  wieder her. „Fundstellen schließen“ bringt den Schreibcursor zurück in den Editor.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
-- Volltextsuche über SQLite FTS5.
 
 ### Story-Bibel und Worldbuilding
 
@@ -385,6 +419,111 @@ laufende Datenbank ist **kein Austauschformat** und gehört nicht in Git.
 
 Backups sind Recovery-Artefakte. Für Austausch und Versionskontrolle dient der portable Snapshot.
 
+### Szenenstände auf zwei Rechnern vergleichen
+
+Im Desktop-Entwicklungsstand unter **Werkzeuge → Versionen → Szenenstände zwischen zwei Rechnern
+vergleichen**:
+
+1. Vor dem getrennten Weiterschreiben die letzte Speicherung abwarten und **Szenenbasis sichern**
+   wählen. Die angezeigte SHA-256-Prüfsumme der gemeinsamen Basis getrennt aufbewahren.
+2. Nach der Bearbeitung auf dem anderen Rechner dessen neuen Stand genauso sichern. Die Basisdatei
+   `szenenbasis-<SHA-256>.json` in den Ordner `backups` des Zielprojekts kopieren. Dort muss auch
+   die ursprüngliche Basisdatei liegen. Die beim Sichern angezeigte Prüfsumme unabhängig von der
+   kopierten Datei abgleichen.
+3. Am Ziel beide Prüfsummen eingeben und **Szenen lesend vergleichen** wählen. Als dritte Fassung
+   dient der hier bereits gespeicherte Stand. Das Ergebnis unterscheidet neue, fehlende, einseitig
+   geänderte, identisch geänderte und widersprüchliche Szenen.
+
+Die Basisdatei enthält Format, Projektkennung sowie pro Szene deren Kennung und einen Hash. Dieser
+erfasst Titel, Text, Formatierung, übergeordnetes Dokument und Position. Änderungen allein an
+Revision oder Zeitstempeln zählen nicht als Textänderung. Medien, Plot und Story-Bibel werden nicht
+als Teil des Szenentexts verglichen. Bei einer auf dem anderen Rechner entfernten Szene zeigt die
+Übersicht vorhandene lokale Plotkarten, Bildprompt-Entwürfe und Verknüpfungen als mögliche
+Löschfolgen an.
+
+Eine neu vorbereitete Arbeitskopie enthält die passende Basisdatei aus derselben SQLite-Transaktion.
+Für den Vergleich genügt es, diese Datei in den Zielordner `backups` zu kopieren und die bei der
+Vorbereitung angezeigte Basisprüfsumme zu verwenden.
+
+**Eine Auswahl als neue Arbeitskopie vorbereiten.** Für eine bereits auf beiden Rechnern vorhandene
+Szene lassen sich Titel und formatierter Inhalt übernehmen, wenn nur der andere Rechner sie geändert
+hat und sie an derselben Stelle im Manuskript steht. Dazu den vollständigen vorbereiteten
+Quellordner `uebernahme-<UUID>` nach `backups` kopieren. Im Vergleich die gewünschten Szenen
+ankreuzen, Ordnername und separat bestätigten SHA-256 des **Quellinventars** eingeben und die
+Auswahl bestätigen. Im angezeigten neuen Ordner liegt der lokale Projektstand mit diesen Änderungen.
+Die lokalen Medien und Verknüpfungen bleiben Bestandteil der Kopie.
+
+Eine auf dem anderen Rechner gelöschte Szene bleibt lokal erhalten. Eine Löschung ist ausschließlich
+über die bewusste lokale Projektbearbeitung möglich. Ändert sich der geprüfte lokale Szenenstand vor
+dem Bestätigen, ist ein neuer Vergleich erforderlich. Das Ergebnis ist eine vorbereitete Kopie mit
+derselben Projektkennung. Das aktive Projekt behält seine Kennung.
+
+**Zwischen zwei bearbeiteten Fassungen wählen (Windows).** Wähle im Versionsdialog die betreffende
+Konfliktszene. Gib den vorbereiteten Quellordner und die separat bestätigte Inventarprüfsumme ein.
+Mit **Beide Texte im isolierten Win32-Fenster anzeigen** und der anschließenden nativen Bestätigung
+öffnest du die Volltextansicht. Über **Lokal anzeigen** und **Extern anzeigen** wechselst du
+zwischen den Fassungen. Schau auf den Fenstertitel, bevor du die angezeigte Fassung wählst. Haben
+beide denselben sichtbaren Text und Titel, zeigt das Fenster zusätzlich die gespeicherte
+Dokumentstruktur zum Formatvergleich an.
+
+Schließen bricht die Wahl ab. Bei lokaler Wahl bleibt das Manuskript wie gespeichert. Bei externer
+Wahl erzeugt KRAQEL nach erneuter Prüfung eine eigene Arbeitskopie mit der ausgewählten Szene.
+Danach kannst du wie unten beschrieben deren bisherige Fassung sichern und die Auswahl im geöffneten
+Projekt aktivieren. Ein zwischenzeitlich geänderter Stand verlangt einen neuen Vergleich. Beide
+Ausgangsfassungen bleiben bis zur ausdrücklichen Aktivierung erhalten.
+
+Die Volltextansicht ist auf zwei vorhandene Fassungen derselben Szene an derselben
+Manuskriptposition begrenzt. Der native Kanal erlaubt höchstens 2 MiB für das gesamte Anzeigepaar
+einschließlich Titel und gegebenenfalls Dokumentstruktur. Auch bei initialisiertem Git zeigt der
+Versionsdialog nur Änderungszahlen und Dateipfade der gestagten Dateien. Der Versionsdialog erhält
+Auswahlstatus und bei externer Wahl die Belege der vorbereiteten Kopie. Die installierte Alpha
+benötigt für diese Funktion einen aktualisierten Windows-Build.
+
+**Die Auswahl im geöffneten Projekt aktivieren.** Mit „Vorherige Fassungen sichern“ erlaubst du eine
+lokale, unverschlüsselte Rücknahmedatei. Sie enthält Titel und Inhalt der ausgewählten bisherigen
+Szenen und liegt unter `backups/szenenaktivierung-<SHA-256>.json`. Bewahre die angezeigte Prüfsumme
+separat auf. Erst „Auswahl jetzt im Projekt aktivieren“ schreibt die bestätigten Szenen gemeinsam
+ins geöffnete Projekt. Lokale Medien, Plotkarten und Verknüpfungen bleiben erhalten.
+
+Nach einem Abbruch öffnest du im Versionsdialog „Aktivieren oder vorherige Szenen wiederherstellen“,
+gibst die Prüfsumme ein und wiederholst die gewünschte Aktion. Eine bereits bestätigte Änderung
+erhöht die Revision beim Wiederholen kein zweites Mal. Zur Rücknahme benötigt KRAQEL die lokale
+Freigabe und die Rücknahmedatei. Hat sich der geprüfte Szenenbestand inzwischen geändert, verlangt
+die Anwendung einen neuen Abgleich. Die Rücknahmedatei bleibt nach der Verwendung im
+Sicherungsordner und kann frühere private Entwürfe enthalten.
+
+Die Basisdatei ist ein Vergleichsbeleg. Eine Wiederherstellung des Manuskripts oder eine zeilenweise
+Rekonstruktion früherer Texte ist daraus nicht möglich. Für die gemeinsame Herkunft ist die vor der
+Trennung gesicherte Basis maßgeblich. Die Projektkennung allein belegt diese Herkunft nicht.
+
+### Übernahme eines geöffneten Projekts vorbereiten
+
+Im Entwicklungsstand unter **Werkzeuge → Versionen → Lokale Arbeitskopie → Übernahme vorbereiten**
+wird der bereits gespeicherte Projektstand einschließlich bestätigter WAL-Änderungen übernommen.
+Vorher die Speicherung der letzten Bearbeitung abwarten.
+
+Unter Windows liegt das Ergebnis der regulären Desktop-App in
+`%LOCALAPPDATA%\org.kraqel.desktop\projects\<Projektkennung>\backups\<angezeigter Ordnername>`. Der
+Ordner enthält eine **unverschlüsselte** neue Datenbank mit den aktuellen Texten, Entwürfen,
+Kennungen und Verknüpfungen, den verwendeten Bildern und Vorschaubildern sowie `uebernahme.json`.
+Der Suchindex entsteht aus den aktuellen Dokumenten. Die Vorbereitung übernimmt ausschließlich diese
+Arbeitsdaten. Jeder erfolgreiche Aufruf erzeugt einen eigenen Ordner.
+
+Für den Transfer den gesamten Ordner mitnehmen und den angezeigten SHA-256 des Inventars getrennt
+festhalten. Mit PowerShell lässt sich dieser Wert im Zielordner mit `Get-FileHash .\uebernahme.json`
+vergleichen. Die Dateiprüfsummen im Inventar dienen dem Abgleich des Inhalts. Eine automatische
+Freigabe oder ein Import dieses Formats im isolierten Starter steht noch aus.
+
+Am Windows-Zielrechner lässt sich eine vorbereitete Arbeitskopie mit freier Projektkennung über die
+Startseite empfangen.
+[Eingangsordner und Bedienung](docs/WORKSTATION_HANDOFF.md#vorbereitete-arbeitskopie-erstmals-empfangen)
+
+Für einzelne Story-Bibel-Einträge, Beziehungen, Dokumentverknüpfungen, Handlungsstränge, Plotkarten,
+Zeitachsen und Timeline-Ereignisse samt Zuordnungen führt der Versionsdialog von der Kennungsauswahl
+über die isolierte Fassungsansicht bis zur Aktivierung und Rücknahme. Für einzelne Bilder umfasst
+die Wahl Metadaten, Original, Vorschaubild und Verknüpfungen.
+[Einzelübernahme im Windows-Entwicklungsstand](docs/WORKSTATION_HANDOFF.md#einzelne-projekteinträge-übernehmen)
+
 ### Portabler Snapshot v3
 
 Ein Snapshot enthält deterministisch sortierte JSON-Daten, UUID-basierte Markdown-Manuskripte,
@@ -525,10 +664,77 @@ Screenreader-Ausgabe, echte Exportdateien und Betriebssystemintegration benötig
 Nachweise. Aussagegrenzen gehören zur Testdokumentation – denn ein grüner Haken ist kein
 metaphysischer Wahrheitsbeweis.
 
-Der [Drehbuchformatierungsvertrag](docs/specifications/SCREENPLAY_FORMAT_CONTRACT_DRAFT.md) liegt
-fachlich freigegeben vor; die Funktion ist noch nicht umgesetzt. Die
-[F08-/M3-Abnahmematrix](docs/testing/F08_M3_ACCEPTANCE_MATRIX.md) ordnet alle einschlägigen
-Kriterien den vorhandenen Nachweisen und offenen Gesamtprüfungen zu.
+Auf der nativen Windows-Startseite des Entwicklungsstands erstellt **Projekt anlegen** ein lokales
+Projekt mit Kapitel und erster Szene. Für bestehende Projekte führt **Manuskript öffnen** zur
+Kapitelauswahl. In der Kapitelauswahl kannst du weitere Kapitel anlegen oder umbenennen. Öffne ein
+Kapitel, um darin Szenen anzulegen oder umzubenennen. Über **Kopieren** kannst du eine Szene als
+Variante im selben oder einem anderen Kapitel anlegen. Eine Kapitelkopie enthält alle zugehörigen
+Szenen in der bisherigen Reihenfolge. Formatierungen und Drehbuchrollen bleiben erhalten. Über
+**Exportieren** gibst du eine Szene, ein Kapitel oder das gesamte Manuskript lokal als Markdown,
+HTML, DOCX oder PDF aus. Jeder Auftrag legt eine eigene Datei an. Für eine einzelne Drehbuchszene
+verwendet PDF das A4-Drehbuchlayout. Beim Kapitel- und Manuskript-PDF erscheinen die
+Gliederungstitel, Prosatexte und Drehbuchabsätze in Manuskriptreihenfolge. Für einen Auszug nur aus
+Rollenabsätzen wählst du im Studio **Drehbuch als A4-PDF**. **Vorhandene Ausgaben** zeigt dir den
+Speicherort auch nach einem Neustart. Mit **Nach oben** und **Nach unten** änderst du die
+Reihenfolge. Mit **An Position** setzt du eine Szene oder ein Kapitel direkt auf den gewählten
+Platz. **In Kapitel verschieben** hängt die ausgewählte Szene an das Ende eines anderen Kapitels.
+Mit **Entf** in der Liste oder **Entfernen …** öffnest du eine Vorschau. Sie nennt das ausgewählte
+Dokument, bei Kapiteln auch die enthaltenen Szenen sowie die betroffenen Verknüpfungen und
+Zusatzdaten. **Abbrechen** ist vorausgewählt. In der Szenenliste kannst du direkt lesen oder
+einfache Prosa bearbeiten und speichern. Über **Datei** und **Bearbeiten** sind die Aktionen des
+geöffneten Szenenfensters auch per Menü erreichbar. Im Prosafenster siehst du Wortzahl und belegten
+Speicherplatz bis zur Grenze von 64 KiB. **F11** wechselt in den Fokusmodus, **Esc** führt zurück.
+**Strg+A** markiert im Szenenfeld den gesamten Text. **Strg+S** speichert die bearbeitete Szene auch
+im Fokusmodus. Beim Lesen und Schreiben öffnet **Strg+F** die Suche in der aktuellen Szene und
+übernimmt eine einzeilige Textauswahl als Suchbegriff. **F3** und **Umschalt+F3** springen zwischen
+den Treffern. Über **Bearbeiten → Nur ganze Wörter** findet die Suche beispielsweise „Rat“ in „der
+Rat“, während „Rathaus“ übersprungen wird. Schalte unter **Bearbeiten** zusätzlich
+**Groß-/Kleinschreibung beachten** aus, um auch „RAT“ und „rat“ zu finden. Beide Einstellungen
+gelten beim Ersetzen. Im Editor öffnet **Strg+H** das Ersetzen. Du kannst die markierte Fundstelle
+ändern oder mit **Alle ersetzen** sämtliche Treffer der geöffneten Szene bearbeiten. Vor dem
+Gesamtersatz zeigt der Editor die Trefferzahl. Einmal **Strg+Z** nimmt den gesamten Ersatz zurück.
+Im Szenenfeld kannst du mehrere Bearbeitungsschritte mit **Strg+Z** zurücknehmen und mit **Strg+Y**
+wiederholen. Neue Eingaben verwerfen die zuvor zurückgenommenen Schritte. Über **Datei** kannst du
+für das geöffnete Editorfenster lokales Autosave einschalten. Nach 700 ms Schreibpause speichert es
+einen gültigen geänderten Entwurf. Auch im Fokusmodus siehst du den Speicherstatus und die zuletzt
+bestätigte Revision. Mit **Strg+S** speicherst und schließt du den Entwurf. Zum Weiterschreiben im
+selben Fenster wählst du **Datei → Speichern und weiterschreiben** oder drückst im Szenenfeld
+**Strg+Enter**. Bei ungespeicherten Änderungen bietet das Schließen **Speichern**, **Verwerfen** und
+**Weiterschreiben** an. Nach einem Speicherfehler oder einer zwischenzeitlichen Änderung der
+gespeicherten Szene bleibt der Entwurf im Editfenster offen. Bei einem Revisionskonflikt öffnet
+**Fassungen vergleichen** den lokalen Entwurf und die aktuelle gespeicherte Prosa im isolierten
+Fenster. Der Vergleich öffnet am ersten abweichenden Absatz. Mit **F7** und **Umschalt+F7** springst
+du zwischen Unterschieden, mit **F6** wechselst du zwischen den Fassungen. Mit **Strg+G** gibst du
+eine Absatznummer ein und springst mit **Enter** direkt dorthin. Du kannst mit dem gesamten Entwurf
+oder der gesamten gespeicherten Fassung beginnen und anschließend einzelne Absatzquellen ändern. Im
+Vergleich nehmen **Strg+Z** und **Strg+Y** die letzte Quellwahl zurück oder stellen sie wieder her.
+Die Vorschau zeigt das vollständige Ergebnis und seine Größe in UTF-8-Bytes. Überschreitet die
+Mischung 64 KiB, kannst du die Absatzwahl anpassen oder zurücknehmen. Formatierte Szenen lassen sich
+schreibgeschützt lesen. **Im Studio öffnen** startet WebView2.
+[Bedienung und Grenzen](docs/WORKSTATION_HANDOFF.md#ein-manuskript-nativ-lesen-und-bearbeiten)
+
+Im Entwicklungszweig lassen sich Szenen ausdrücklich in Drehbuchszenen umwandeln. Sechs Absatzrollen
+bleiben beim Speichern und Wiederöffnen erhalten. Unter **Export → Drehbuch als A4-PDF** wählst du
+die zu druckenden Szenen einzeln aus. Die Druckausgabe enthält ihre Rollenabsätze in
+Manuskriptreihenfolge. Für Prosa und Drehbuch mit Gliederungstiteln verwende den gewöhnlichen
+Manuskript-PDF-Export. Das bebilderte Manuskriptpaket setzt reine Prosa voraus. Einen
+unvollständigen Dialog kannst du als Entwurf speichern. Meldet der Druck „Dialog benötigt eine
+Figur“, ergänze vor dem Dialog eine Figurenzeile oder korrigiere die Absatzrolle. Ein Fehler beim
+Drucken erhält die vorherige Drehbuch-PDF. Ab dem ersten Speichern einer Drehbuchszene benötigt das
+Projekt den neuen Desktop. Die öffentliche Alpha 7 verwendet für Prosa weiterhin Schema 6.
+[Formatvertrag](docs/specifications/SCREENPLAY_FORMAT_CONTRACT_DRAFT.md) ·
+[Prüfstand und Grenzen](docs/testing/F08_M3_ACCEPTANCE_MATRIX.md)
+
+**Drehbuch in Office bearbeiten und wieder einlesen (Entwicklungszweig).** Wähle im Studio unter
+**Export** den DOCX-Export zum Wiederimport. Enthält das Manuskript eine Drehbuchszene, schreibt
+KRAQEL das gesamte Manuskript im Austauschprofil v2. Reine Prosa verwendet weiterhin v1. Bearbeite
+in Office den Text innerhalb der vorhandenen Absätze und speichere als DOCX. Über
+**Projektverwaltung öffnen** kommst du von der nativen Windows-Projektübersicht zur
+Studio-Startseite. Dort öffnest du die Datei unter **KRAQEL-Manuskript aus DOCX → Manuskript-DOCX
+auswählen** als neues lokales Projekt. Dadurch kannst du die überarbeitete Fassung neben dem
+Original prüfen. Auch leere Rollenabsätze und unfertige Dialoge bleiben als Entwürfe erhalten. Für
+Medien, Story-Bibel und weitere Projektdaten verwende das Projektarchiv.
+[Austauschprofil und Grenzen](docs/data-format/DOCX_ROUNDTRIP_V2.md)
 
 ## Repositorystruktur
 

@@ -89,8 +89,34 @@ test("Medienimport meldet ungültige Dateien als Alarm und bleibt bedienbar", as
     mimeType: "image/png",
     buffer: onePixelPng,
   });
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-media-list", "1"));
+  await page.getByLabel("Titel", { exact: true }).fill("gueltig");
   await page.getByRole("button", { name: "Bild lokal importieren" }).click();
   await expect(page.getByRole("status")).toContainText("importiert.");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.locator(".media-card")).toHaveCount(1);
+  await expect(page.getByLabel("PNG, JPEG oder WebP auswählen")).toHaveValue("");
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-media-list")))
+    .toBe("ready");
+  await page.evaluate(() => sessionStorage.removeItem("kraqel-e2e-hold-media-list"));
+  const card = page.getByRole("article", { name: "Bild: gueltig" });
+  const remove = card.getByRole("button", { name: "Bild löschen", exact: true });
+  await remove.press("Enter");
+  const cancel = card.getByRole("button", { name: "Abbrechen", exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.press("Enter");
+  await expect(remove).toBeFocused();
+  await expect(card).toBeVisible();
+  await remove.press("Enter");
+  await card.getByRole("button", { name: "Löschen endgültig bestätigen" }).press("Enter");
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Bild „gueltig“ gelöscht.");
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event("kraqel-e2e-release-media-list"));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  });
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Medienbibliothek" })).toBeFocused();
 });

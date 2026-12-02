@@ -1,3 +1,4 @@
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import type {
   DocumentNode,
   EntityId,
@@ -6,7 +7,7 @@ import type {
   StoryEntity,
   StoryEntityDetails,
 } from "@kraqel/domain";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   createStoryEntity,
   createStoryRelation,
@@ -32,6 +33,16 @@ interface PropertyDraft {
   readonly value: string;
 }
 
+function collectProperties(rows: readonly PropertyDraft[]): Record<string, string> | null {
+  const values: Record<string, string> = Object.create(null);
+  for (const row of rows) {
+    const key = row.key.trim();
+    if (!key || Object.hasOwn(values, key)) return null;
+    values[key] = row.value;
+  }
+  return values;
+}
+
 const entityKinds: readonly EntityKind[] = ["character", "location", "faction", "item"];
 
 export function StoryBible({
@@ -40,6 +51,7 @@ export function StoryBible({
   activeDocumentId,
   onSelectDocument,
 }: StoryBibleProps) {
+  const search = useRef<HTMLInputElement>(null);
   const [entities, setEntities] = useState<readonly StoryEntity[]>([]);
   const [allEntities, setAllEntities] = useState<readonly StoryEntity[]>([]);
   const [query, setQuery] = useState("");
@@ -49,23 +61,9 @@ export function StoryBible({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const refreshList = async (
-    preferredId: EntityId | null = selectedId,
-    nextQuery = query,
-    nextKindFilter: EntityKind | "" = kindFilter,
-  ) => {
-    const [result, complete] = await Promise.all([
-      listStoryEntities(projectId, nextQuery, nextKindFilter || null),
-      listStoryEntities(projectId),
-    ]);
-    setEntities(result);
-    setAllEntities(complete);
-    const nextId =
-      preferredId && result.some(({ id }) => id === preferredId)
-        ? preferredId
-        : (result[0]?.id ?? null);
-    setSelectedId(nextId);
-  };
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const activity = useRef(0);
+  const refresh = () => setRefreshVersion((version) => version + 1);
 
   useEffect(() => {
     let active = true;
@@ -87,7 +85,7 @@ export function StoryBible({
     return () => {
       active = false;
     };
-  }, [kindFilter, projectId, query]);
+  }, [kindFilter, projectId, query, refreshVersion]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -95,20 +93,24 @@ export function StoryBible({
       return;
     }
     let active = true;
-    setDetails(null);
+    setDetails((current) => (current?.entity.id === selectedId ? current : null));
     void loadStoryEntity(projectId, selectedId)
       .then((result) => active && setDetails(result))
       .catch(() => active && setError("Der Story-Bibel-Eintrag konnte nicht geladen werden."));
     return () => {
       active = false;
     };
-  }, [projectId, selectedId]);
+  }, [projectId, selectedId, refreshVersion]);
 
-  const handleCreated = async (entity: StoryEntity) => {
-    setQuery("");
-    setKindFilter("");
-    await refreshList(entity.id, "", "");
-    setDetails(await loadStoryEntity(projectId, entity.id));
+  const create = async (name: string, kind: EntityKind) => {
+    const before = activity.current;
+    const entity = await createStoryEntity({ projectId, kind, name, properties: {} });
+    if (activity.current === before) {
+      setQuery("");
+      setKindFilter("");
+      setSelectedId(entity.id);
+    }
+    refresh();
   };
 
   return (
@@ -118,26 +120,37 @@ export function StoryBible({
           <span className="eyebrow">Weltdaten</span>
           <h2 id="story-bible-title">Story-Bibel</h2>
         </div>
-        <CreateEntityForm projectId={projectId} onCreated={handleCreated} onError={setError} />
+        <CreateEntityForm onCreate={create} onError={setError} />
       </header>
 
-      {error ? <p className="error-banner">{error}</p> : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="story-bible-grid">
         <aside className="entity-browser" aria-label="Story-Bibel durchsuchen">
           <label htmlFor="entity-search">Suche</label>
           <input
+            ref={search}
             id="entity-search"
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(event) => {
+              activity.current++;
+              setQuery(event.currentTarget.value);
+            }}
             placeholder="Name oder Eigenschaft"
           />
           <label htmlFor="entity-kind-filter">Art</label>
           <select
             id="entity-kind-filter"
             value={kindFilter}
-            onChange={(event) => setKindFilter(event.currentTarget.value as EntityKind | "")}
+            onChange={(event) => {
+              activity.current++;
+              setKindFilter(event.currentTarget.value as EntityKind | "");
+            }}
           >
             <option value="">Alle Arten</option>
             {entityKinds.map((kind) => (
@@ -156,7 +169,10 @@ export function StoryBible({
                   type="button"
                   className={selectedId === entity.id ? "entity-button active" : "entity-button"}
                   aria-pressed={selectedId === entity.id}
-                  onClick={() => setSelectedId(entity.id)}
+                  onClick={() => {
+                    activity.current++;
+                    setSelectedId(entity.id);
+                  }}
                 >
                   <span>{entity.name}</span>
                   <small>{kindLabel(entity.kind)}</small>
@@ -166,8 +182,13 @@ export function StoryBible({
           </ul>
         </aside>
 
-        <div className="entity-details">
-          {details ? (
+        <div
+          className="entity-details"
+          onChangeCapture={() => {
+            activity.current++;
+          }}
+        >
+          {details && details.entity.id === selectedId ? (
             <EntityEditor
               key={details.entity.id}
               details={details}
@@ -175,13 +196,19 @@ export function StoryBible({
               documents={documents}
               activeDocumentId={activeDocumentId}
               onSelectDocument={onSelectDocument}
-              onChanged={async (entityId) => {
-                await refreshList(entityId);
-                setDetails(await loadStoryEntity(projectId, entityId));
-              }}
-              onDeleted={async () => {
-                setDetails(null);
-                await refreshList(null);
+              onChanged={refresh}
+              onDeleted={(returnFocus) => {
+                const removed = details.entity.id;
+                setEntities((current) => current.filter((entity) => entity.id !== removed));
+                setAllEntities((current) => current.filter((entity) => entity.id !== removed));
+                setSelectedId((current) =>
+                  current === removed
+                    ? (entities.find((entity) => entity.id !== removed)?.id ?? null)
+                    : current,
+                );
+                setDetails((current) => (current?.entity.id === removed ? null : current));
+                refresh();
+                if (returnFocus) search.current?.focus();
               }}
               onError={setError}
             />
@@ -195,25 +222,27 @@ export function StoryBible({
 }
 
 function CreateEntityForm({
-  projectId,
-  onCreated,
+  onCreate,
   onError,
 }: {
-  readonly projectId: ProjectId;
-  readonly onCreated: (entity: StoryEntity) => Promise<void>;
+  readonly onCreate: (name: string, kind: EntityKind) => Promise<void>;
   readonly onError: (message: string) => void;
 }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<EntityKind>("character");
+  const [creating, setCreating] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (creating) return;
+    setCreating(true);
     try {
-      const entity = await createStoryEntity({ projectId, kind, name, properties: {} });
+      await onCreate(name, kind);
       setName("");
-      await onCreated(entity);
     } catch {
       onError("Der Story-Bibel-Eintrag konnte nicht angelegt werden.");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -221,6 +250,7 @@ function CreateEntityForm({
     <form className="create-entity-form" onSubmit={(event) => void submit(event)}>
       <label htmlFor="new-entity-kind">Art</label>
       <select
+        disabled={creating}
         id="new-entity-kind"
         value={kind}
         onChange={(event) => setKind(event.currentTarget.value as EntityKind)}
@@ -233,13 +263,14 @@ function CreateEntityForm({
       </select>
       <label htmlFor="new-entity-name">Name</label>
       <input
+        readOnly={creating}
         id="new-entity-name"
         value={name}
         maxLength={240}
         required
         onChange={(event) => setName(event.currentTarget.value)}
       />
-      <button type="submit" className="compact">
+      <button type="submit" className="compact" disabled={creating}>
         + Eintrag
       </button>
     </form>
@@ -261,10 +292,13 @@ function EntityEditor({
   readonly documents: readonly DocumentNode[];
   readonly activeDocumentId: EntityId | null;
   readonly onSelectDocument: (id: EntityId) => void;
-  readonly onChanged: (entityId: EntityId) => Promise<void>;
-  readonly onDeleted: () => Promise<void>;
+  readonly onChanged: () => void;
+  readonly onDeleted: (returnFocus: boolean) => void;
   readonly onError: (message: string) => void;
 }) {
+  const nameField = useRef<HTMLInputElement>(null);
+  const relationsHeading = useRef<HTMLHeadingElement>(null);
+  const [busy, setBusy] = useState(false);
   const [name, setName] = useState(details.entity.name);
   const [kind, setKind] = useState(details.entity.kind);
   const [properties, setProperties] = useState<readonly PropertyDraft[]>(() =>
@@ -292,39 +326,60 @@ function EntityEditor({
     : (mergeCandidates[0]?.id ?? "");
   const mergeSource = mergeCandidates.find(({ id }) => id === selectedMergeSourceId);
   const mergePropertyAdditions = mergeSource
-    ? Object.keys(mergeSource.properties).filter((key) => !(key in details.entity.properties))
+    ? Object.keys(mergeSource.properties).filter(
+        (key) => !Object.hasOwn(details.entity.properties, key),
+      )
     : [];
   const mergePropertyConflicts = mergeSource
     ? Object.keys(mergeSource.properties).filter(
         (key) =>
-          key in details.entity.properties &&
+          Object.hasOwn(details.entity.properties, key) &&
           mergeSource.properties[key] !== details.entity.properties[key],
       )
     : [];
   const sceneTitle = documents.find(({ id }) => id === activeDocumentId)?.title;
 
+  const propertyMap = collectProperties(properties);
+  const savedProperties = details.entity.properties;
+  const hasDraft =
+    name !== details.entity.name ||
+    kind !== details.entity.kind ||
+    !propertyMap ||
+    Object.keys(savedProperties).length !== properties.length ||
+    Object.entries(propertyMap).some(
+      ([key, value]) => !Object.hasOwn(savedProperties, key) || savedProperties[key] !== value,
+    );
+
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    const propertyMap: Record<string, string> = {};
-    for (const property of properties) {
-      const key = property.key.trim();
-      if (!key || key in propertyMap) {
-        onError("Eigenschaftsnamen müssen eindeutig und nicht leer sein.");
-        return;
-      }
-      propertyMap[key] = property.value;
+    if (busy) return;
+    if (!propertyMap) {
+      onError("Eigenschaftsnamen müssen eindeutig und nicht leer sein.");
+      return;
     }
+    setBusy(true);
     try {
-      await updateStoryEntity({
+      const saved = await updateStoryEntity({
         projectId: details.entity.projectId,
         entityId: details.entity.id,
         kind,
         name,
         properties: propertyMap,
       });
-      await onChanged(details.entity.id);
+      setName(saved.name);
+      setKind(saved.kind);
+      setProperties(
+        properties.map((row) => ({
+          ...row,
+          key: row.key.trim(),
+          value: saved.properties[row.key.trim()] ?? row.value,
+        })),
+      );
+      onChanged();
     } catch {
       onError("Der Story-Bibel-Eintrag konnte nicht gespeichert werden.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -339,21 +394,16 @@ function EntityEditor({
         relationKind,
       );
       setRelationKind("");
-      await onChanged(details.entity.id);
+      onChanged();
     } catch {
       onError("Die Beziehung konnte nicht angelegt werden.");
     }
   };
 
   const mergeDuplicate = async () => {
-    if (!mergeSource) return;
-    if (
-      !window.confirm(
-        `„${mergeSource.name}“ wird in „${details.entity.name}“ zusammengeführt und danach gelöscht. Alle Referenzen wandern zum geöffneten Eintrag. Fortfahren?`,
-      )
-    ) {
-      return;
-    }
+    if (!mergeSource || busy || hasDraft) return;
+    const trigger = document.activeElement;
+    setBusy(true);
     setMergeStatus("Einträge werden zusammengeführt …");
     try {
       const merged = await mergeStoryEntities(
@@ -370,10 +420,13 @@ function EntityEditor({
       setNextPropertyId(mergedProperties.length);
       setMergeSourceId("");
       setMergeStatus(`„${mergeSource.name}“ wurde in „${details.entity.name}“ zusammengeführt.`);
-      await onChanged(details.entity.id);
+      if (document.activeElement === trigger) nameField.current?.focus();
+      onChanged();
     } catch {
       setMergeStatus(null);
       onError("Die Einträge konnten nicht zusammengeführt werden. Es wurden keine Daten geändert.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -385,22 +438,28 @@ function EntityEditor({
             <span className="eyebrow">{kindLabel(details.entity.kind)}</span>
             <h3>{details.entity.name}</h3>
           </div>
-          <button
-            type="button"
-            className="danger secondary"
-            onClick={() => {
-              if (!window.confirm(`„${details.entity.name}“ samt Beziehungen löschen?`)) return;
-              void deleteStoryEntity(details.entity.projectId, details.entity.id)
-                .then(onDeleted)
-                .catch(() => onError("Der Story-Bibel-Eintrag konnte nicht gelöscht werden."));
+          <DeleteConfirmation
+            label="Löschen"
+            confirmLabel={`„${details.entity.name}“ samt Beziehungen löschen`}
+            busy={busy}
+            onConfirm={async () => {
+              const trigger = document.activeElement;
+              setBusy(true);
+              try {
+                await deleteStoryEntity(details.entity.projectId, details.entity.id);
+                onDeleted(document.activeElement === trigger);
+              } catch {
+                onError("Der Story-Bibel-Eintrag konnte nicht gelöscht werden.");
+              } finally {
+                setBusy(false);
+              }
             }}
-          >
-            Löschen
-          </button>
+          />
         </div>
         <div className="form-row">
           <label htmlFor="edit-entity-kind">Art</label>
           <select
+            disabled={busy}
             id="edit-entity-kind"
             value={kind}
             onChange={(event) => setKind(event.currentTarget.value as EntityKind)}
@@ -413,6 +472,8 @@ function EntityEditor({
           </select>
           <label htmlFor="edit-entity-name">Name</label>
           <input
+            ref={nameField}
+            readOnly={busy}
             id="edit-entity-name"
             value={name}
             maxLength={240}
@@ -420,7 +481,7 @@ function EntityEditor({
             onChange={(event) => setName(event.currentTarget.value)}
           />
         </div>
-        <fieldset>
+        <fieldset disabled={busy}>
           <legend>Freie Eigenschaften</legend>
           {properties.map((property) => (
             <div className="property-row" key={property.id}>
@@ -479,7 +540,9 @@ function EntityEditor({
             + Eigenschaft
           </button>
         </fieldset>
-        <button type="submit">Eintrag speichern</button>
+        <button type="submit" disabled={busy}>
+          Eintrag speichern
+        </button>
       </form>
 
       <section className="detail-section" aria-labelledby="merge-duplicates-title">
@@ -488,7 +551,7 @@ function EntityEditor({
           Der geöffnete Eintrag „{details.entity.name}“ bleibt erhalten. Fehlende Eigenschaften und
           alle Referenzen des gewählten Dubletts werden übernommen; bei unterschiedlichen Werten
           gewinnt der geöffnete Eintrag. Das gilt auch für visuelle Profile; Ausschlüsse werden
-          vereinigt. Ungespeicherte Änderungen bitte vorher speichern.
+          vereinigt.
         </p>
         {mergeCandidates.length ? (
           <div className="merge-entity-panel">
@@ -526,9 +589,21 @@ function EntityEditor({
                 ) : null}
               </div>
             ) : null}
-            <button type="button" className="secondary" onClick={() => void mergeDuplicate()}>
-              Dublette in „{details.entity.name}“ zusammenführen
-            </button>
+            {hasDraft && (
+              <p>
+                Speichere die Änderungen am geöffneten Eintrag, bevor du die Dublette
+                zusammenführst.
+              </p>
+            )}
+            {mergeSource && (
+              <DeleteConfirmation
+                key={mergeSource.id}
+                label={`Dublette in „${details.entity.name}“ zusammenführen`}
+                confirmLabel={`„${mergeSource.name}“ in „${details.entity.name}“ übernehmen und Dublette löschen`}
+                busy={busy || hasDraft}
+                onConfirm={mergeDuplicate}
+              />
+            )}
           </div>
         ) : (
           <p className="muted">Kein weiterer Eintrag derselben Art ist vorhanden.</p>
@@ -539,7 +614,9 @@ function EntityEditor({
       </section>
 
       <section className="detail-section" aria-labelledby="relations-title">
-        <h4 id="relations-title">Beziehungen</h4>
+        <h4 id="relations-title" ref={relationsHeading} tabIndex={-1}>
+          Beziehungen
+        </h4>
         <ul className="relation-list">
           {details.outgoingRelations.map((relation) => (
             <li key={relation.id}>
@@ -547,17 +624,24 @@ function EntityEditor({
                 <small>Ausgehend:</small> {details.entity.name} → <strong>{relation.kind}</strong> →{" "}
                 {entityName(entities, relation.targetEntityId)}
               </span>
-              <button
-                type="button"
-                className="secondary compact"
-                onClick={() =>
-                  void deleteStoryRelation(details.entity.projectId, relation.id)
-                    .then(() => onChanged(details.entity.id))
-                    .catch(() => onError("Die Beziehung konnte nicht gelöscht werden."))
-                }
-              >
-                Entfernen
-              </button>
+              <DeleteConfirmation
+                label="Entfernen"
+                confirmLabel={`Beziehung „${relation.kind}“ zu „${entityName(entities, relation.targetEntityId)}“ entfernen`}
+                busy={busy}
+                onConfirm={async () => {
+                  const trigger = document.activeElement;
+                  setBusy(true);
+                  try {
+                    await deleteStoryRelation(details.entity.projectId, relation.id);
+                    if (document.activeElement === trigger) relationsHeading.current?.focus();
+                    onChanged();
+                  } catch {
+                    onError("Die Beziehung konnte nicht gelöscht werden.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
             </li>
           ))}
           {details.incomingRelations.map((relation) => (
@@ -611,7 +695,7 @@ function EntityEditor({
               className="compact"
               onClick={() =>
                 void linkStoryEntity(details.entity.projectId, activeDocumentId, details.entity.id)
-                  .then(() => onChanged(details.entity.id))
+                  .then(onChanged)
                   .catch(() => onError("Die Szene konnte nicht verknüpft werden."))
               }
             >

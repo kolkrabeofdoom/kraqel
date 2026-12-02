@@ -7,26 +7,42 @@ test("explizite Szenenbilder ergeben getrennte Pakete mit Alttext und neutralem 
   await page.getByLabel("Projektname").fill("Szenenbildprobe");
   await page.getByRole("button", { name: "Projekt anlegen" }).click();
   await page.getByRole("button", { name: "Medien", exact: true }).click();
-  await page.getByLabel("PNG, JPEG oder WebP auswählen").setInputFiles({
+  const image = {
     name: "private.png",
     mimeType: "image/png",
     buffer: Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       "base64",
     ),
-  });
-  await page.getByLabel("Titel", { exact: true }).fill("Szenenbild");
-  await page.getByRole("button", { name: "Bild lokal importieren" }).click();
-  await page
-    .locator(".media-card")
-    .getByRole("button", { name: "Mit aktiver Szene verknüpfen" })
-    .click();
+  };
+  for (const title of ["Szenenbild", "Titelbild"]) {
+    await page.getByLabel("PNG, JPEG oder WebP auswählen").setInputFiles(image);
+    await page.locator("form.media-import").getByLabel("Titel", { exact: true }).fill(title);
+    await page.getByRole("button", { name: "Bild lokal importieren" }).click();
+    await page
+      .getByRole("article", { name: `Bild: ${title}` })
+      .getByRole("button", { name: "Mit aktiver Szene verknüpfen" })
+      .click();
+  }
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const action = page.getByRole("button", { name: "HTML mit Bildern erzeugen" });
   await expect(action).toBeDisabled();
   await page.getByRole("button", { name: "Bildauswahl laden", exact: true }).click();
   await page.getByRole("checkbox", { name: "Szenenbild", exact: true }).check();
-  await page.getByLabel("Alternativtext für Szenenbild").fill("Ein Rabe am Schreibtisch");
+  await page.getByRole("checkbox", { name: "Titelbild", exact: true }).check();
+  const up = page.getByRole("button", { name: "Titelbild in Szene 1 nach oben" });
+  const down = page.getByRole("button", { name: "Titelbild in Szene 1 nach unten" });
+  await up.press("Enter");
+  await expect(down).toBeFocused();
+  await expect(up).toBeDisabled();
+  await page.keyboard.press("Space");
+  await expect(up).toBeFocused();
+  await expect(down).toBeDisabled();
+  const altText = page.getByLabel("Alternativtext für Szenenbild");
+  await altText.fill(" ");
+  await expect(altText).toHaveAccessibleDescription(/höchstens 500 Zeichen/);
+  await expect(action).toBeDisabled();
+  await altText.fill("Ein Rabe am Schreibtisch");
   await page.getByLabel("Bildunterschrift für Szenenbild").fill("Nur dieses ausgewählte Bild");
   await action.click();
   await expect(page.getByRole("status")).toContainText("Bildpaket fertig: mit-bildern/html-test-1");
@@ -34,8 +50,10 @@ test("explizite Szenenbilder ergeben getrennte Pakete mit Alttext und neutralem 
   const request = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("kraqel-e2e-illustrated-request")!),
   );
-  expect(request.placements).toHaveLength(1);
-  expect(request.placements[0].altText).toBe("Ein Rabe am Schreibtisch");
+  expect(request.placements.map((item: { altText: string }) => item.altText)).toEqual([
+    "Ein Rabe am Schreibtisch",
+    "Titelbild",
+  ]);
   expect(JSON.stringify(request)).not.toContain("private.png");
   await page.setViewportSize({ width: 360, height: 900 });
   const results = await new AxeBuilder({ page }).analyze();
@@ -55,4 +73,17 @@ test("explizite Szenenbilder ergeben getrennte Pakete mit Alttext und neutralem 
   await page.getByRole("button", { name: "Bildauswahl neu laden" }).click();
   await expect(action).toBeDisabled();
   await expect(page.getByRole("checkbox", { name: "Szenenbild", exact: true })).not.toBeChecked();
+  await page.evaluate(() => localStorage.removeItem("kraqel-e2e-illustrated-failure"));
+  await page.getByRole("button", { name: "Manuskript", exact: true }).click();
+  await page.getByRole("textbox", { name: "Text von Szene 1" }).fill("INT. ARCHIV");
+  await page.getByRole("button", { name: "In Drehbuch umwandeln …" }).click();
+  await page.getByRole("button", { name: "Umwandlung bestätigen" }).click();
+  await expect(page.getByText("Gespeichert", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Bildauswahl laden", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Szenenbild", exact: true }).check();
+  await page.getByRole("button", { name: "PDF mit Bildern erzeugen" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Das Manuskript enthält Drehbuchszenen. Verwende für dieses Manuskript die Textausgabe ohne Szenenbilder.",
+  );
 });
