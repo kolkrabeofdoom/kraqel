@@ -1049,7 +1049,7 @@ fn list_nodes(
 }
 
 fn load_node(
-    transaction: &Transaction<'_>,
+    transaction: &Connection,
     project_id: ProjectId,
     document_id: EntityId,
 ) -> Result<DocumentNode, DocumentError> {

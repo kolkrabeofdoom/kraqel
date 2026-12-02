@@ -128,7 +128,8 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     Array.isArray(request?.payload.expectedChildIds) &&
     request.payload.expectedChildIds.length > 0;
   const version =
-    command === "duplicate_manuscript" && request?.payload.operationId !== undefined
+    command === "confirm_manuscript_copy" ||
+    (command === "duplicate_manuscript" && request?.payload.operationId !== undefined)
       ? 4
       : ((command === "delete_document" || command === "rename_document") &&
             request?.payload.expectedParentId !== undefined) ||
@@ -429,6 +430,7 @@ function execute(
       return workspace(findProject(state, payload.projectId)).documents;
     case "open_workspace":
       return workspace(findProject(state, payload.projectId));
+    case "confirm_manuscript_copy":
     case "duplicate_manuscript": {
       const current = findProject(state, payload.projectId);
       const operationId = parseEntityId(String(payload.operationId));
@@ -445,6 +447,11 @@ function execute(
           message: "Copy receipt conflict",
           retryable: false,
         };
+      }
+      if (command === "confirm_manuscript_copy") return null;
+      if (sessionStorage.getItem("kraqel-e2e-lose-manuscript-copy-response") === "before") {
+        sessionStorage.removeItem("kraqel-e2e-lose-manuscript-copy-response");
+        throw new Error("Controlled failure before manuscript copy commit");
       }
       const source = payload.source as DocumentNode;
       const parent = payload.parent as DocumentNode | null;

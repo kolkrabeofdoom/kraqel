@@ -192,11 +192,12 @@ wenn sie sehr würdevoll kompiliert.
   Kapitel. Über die Erfolgsmeldung kannst du die neue Szenenfassung oder die erste Szene einer
   Kapitelfassung direkt öffnen. Dabei werden ausstehende Änderungen im bisherigen Editor zuerst
   gespeichert. Die Kopie enthält den gespeicherten Text samt Formatierung. Verknüpfungen bleiben
-  beim Original. Fehlt die Bestätigung, wähle im geöffneten Projekt „Fassungsauftrag erneut
-  ausführen“. KRAQEL erkennt die bereits gespeicherte Fassung auch nach einem Titel- oder
-  Positionswechsel. Solange die Bestätigung fehlt, fragt „Projektübersicht“ vor dem Verlassen nach.
-  „Im Projekt bleiben“ erhält die Möglichkeit zur Wiederholung. Nach dem Schließen des Projekts
-  kannst du im Manuskriptbaum nach der Fassung sehen.
+  beim Original. Fehlt die Bestätigung, kannst du mit „Fassung nur prüfen“ nachsehen, ob die Fassung
+  bereits gespeichert wurde. Ein Treffer lässt sich auch nach einem Titel- oder Positionswechsel
+  öffnen oder im Baum anzeigen. Fehlt der Beleg, bleibt „Fassungsauftrag erneut ausführen“
+  verfügbar. Erst diese Aktion darf die Fassung anlegen. Solange die Bestätigung fehlt, fragt
+  „Projektübersicht“ vor dem Verlassen nach. „Im Projekt bleiben“ erhält die Möglichkeit zur
+  Wiederholung. Nach dem Schließen des Projekts kannst du im Manuskriptbaum nach der Fassung sehen.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 

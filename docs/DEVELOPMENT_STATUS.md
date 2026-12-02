@@ -1,5 +1,10 @@
 # Entwicklungsstatus
 
+**Studio · Fassungsbeleg lesend prüfen · 2. Dezember 2026.** Bei ausstehender Kopierbestätigung kann
+das Studio den lokalen Beleg zum ursprünglichen Auftrag abfragen. Ein Treffer führt zum aktuellen
+Eintrag. Fehlt der Beleg zum Prüfzeitpunkt, bleibt derselbe Auftrag für die ausdrückliche
+Wiederholung verfügbar. Die Prüfung legt weder eine Fassung noch eine Belegtabelle an.
+
 **Studio · Projektübersicht bei ausstehendem Fassungsauftrag · 2. Dezember 2026.** Vor dem Wechsel
 zur Projektübersicht zeigt das Studio an, für welche Fassung die Bestätigung fehlt. Die
 vorausgewählte Aktion lässt das Projekt und den Auftrag offen. Wer zur Übersicht wechselt,

@@ -24,6 +24,7 @@ import {
 } from "react";
 import {
   createDocument,
+  confirmManuscriptCopy,
   duplicateManuscript,
   deleteDocument,
   importTextDocument,
@@ -496,29 +497,45 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     }
   };
 
-  const copyManuscript = async (attempt: ManuscriptCopyAttempt) => {
+  const copyManuscript = async (attempt: ManuscriptCopyAttempt, action: "copy" | "confirm") => {
     const { source, children, parent, destination, placement } = attempt.selection;
-    if (changingOutline || sceneRequest.current || titleBlocksRemoval(source.id))
+    if (
+      changingOutline ||
+      sceneRequest.current ||
+      (action === "copy" && titleBlocksRemoval(source.id))
+    )
       return "blocked" as const;
     sceneRequest.current = true;
     setChangingOutline(true);
     setSceneNotice("");
     try {
       if (
+        action === "copy" &&
         (source.id === activeId || children.some(({ id }) => id === activeId)) &&
         !(await mayLeave())
       )
         return "blocked" as const;
-      const copy = await duplicateManuscript(
-        workspace.project.id,
+      const payload = {
+        projectId: workspace.project.id,
         source,
         children,
         parent,
-        attempt.title,
-        destination && destination.id !== parent?.id ? destination : undefined,
+        title: attempt.title,
+        ...(destination && destination.id !== parent?.id ? { destination } : {}),
         placement,
-        attempt.operationId,
-      );
+        operationId: attempt.operationId,
+      };
+      const copy =
+        action === "confirm"
+          ? await confirmManuscriptCopy(payload)
+          : await duplicateManuscript(payload);
+      if (copy === null) {
+        setError(null);
+        setSceneNotice(
+          "Für diesen Auftrag ist noch keine Fassung bestätigt. Du kannst denselben Auftrag erneut ausführen.",
+        );
+        return "blocked" as const;
+      }
       setUnconfirmedCopy(null);
       setError(null);
       setSceneNotice({
@@ -530,6 +547,12 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       requestOutline();
       return "saved" as const;
     } catch (cause) {
+      if (action === "confirm") {
+        setError(
+          "Der Beleg für die Fassung konnte nicht bestätigt werden. Der ursprüngliche Auftrag bleibt offen.",
+        );
+        return "blocked" as const;
+      }
       requestOutline();
       if (cause instanceof KraqelCommandError && cause.code !== "INTERNAL") {
         setUnconfirmedCopy(null);
@@ -542,7 +565,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       }
       setUnconfirmedCopy(attempt);
       setError(
-        "Die Anlage der Fassung konnte nicht bestätigt werden. Du kannst denselben Auftrag erneut ausführen.",
+        "Die Anlage der Fassung konnte nicht bestätigt werden. Prüfe den Beleg oder führe denselben Auftrag erneut aus.",
       );
       return "blocked" as const;
     } finally {
@@ -600,17 +623,17 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     );
   }, []);
 
+  const outlineBusy =
+    changingOutline ||
+    deleting ||
+    importing ||
+    creatingChapter ||
+    movingParents.length > 0 ||
+    docxChapter !== null;
   const positionChoiceProps = {
     chapters: tree,
     outline: workspace.documents,
-    disabled:
-      changingOutline ||
-      deleting ||
-      importing ||
-      creatingChapter ||
-      movingParents.length > 0 ||
-      docxChapter !== null ||
-      workspace.outlineRead !== undefined,
+    disabled: outlineBusy || workspace.outlineRead !== undefined,
     onMove: applyPosition,
   };
 
@@ -650,8 +673,9 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
               <h2 id="pending-copy-exit-title">Projekt mit unbestätigter Fassung verlassen?</h2>
               <p id="pending-copy-exit-description">
                 Für „{unconfirmedCopy.title}“ fehlt die Bestätigung. Solange das Projekt geöffnet
-                ist, kannst du denselben Auftrag erneut ausführen. Nach dem Wechsel zur Übersicht
-                kannst du die Fassung beim nächsten Öffnen im Manuskriptbaum suchen.
+                ist, kannst du den Beleg prüfen oder denselben Auftrag erneut ausführen. Nach dem
+                Wechsel zur Übersicht kannst du die Fassung beim nächsten Öffnen im Manuskriptbaum
+                suchen.
               </p>
               <button type="button" onClick={() => projectExitDialog.current?.close()}>
                 Im Projekt bleiben
@@ -803,6 +827,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   chapters={tree}
                   documents={workspace.documents}
                   disabled={positionChoiceProps.disabled}
+                  confirmDisabled={outlineBusy || workspace.outlineRead === "pending"}
                   onCopy={copyManuscript}
                   unconfirmed={unconfirmedCopy}
                 />

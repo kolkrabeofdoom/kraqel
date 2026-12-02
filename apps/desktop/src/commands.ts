@@ -405,37 +405,31 @@ export async function reorderDocuments(input: ReorderDocumentsInput): Promise<vo
   await callCommand<ReorderDocumentsInput, null>("reorder_documents", input);
 }
 
-export async function duplicateManuscript(
-  projectId: ProjectId,
-  source: DocumentNode,
-  children: readonly DocumentNode[],
-  parent: DocumentNode | null,
-  title: string,
-  destination?: DocumentNode,
-  placement?: { index: number; siblings: readonly DocumentNode[] },
-  operationId?: string,
-): Promise<DocumentNode> {
-  const payload = {
-    projectId,
-    source,
-    children,
-    parent,
-    title,
-    destination,
-    placement,
-    operationId,
-  };
+interface ManuscriptCopyRequest {
+  projectId: ProjectId;
+  source: DocumentNode;
+  children: readonly DocumentNode[];
+  parent: DocumentNode | null;
+  title: string;
+  destination?: DocumentNode;
+  placement: { index: number; siblings: readonly DocumentNode[] };
+  operationId: string;
+}
+
+export async function duplicateManuscript(payload: ManuscriptCopyRequest): Promise<DocumentNode> {
   return (
-    await callCommand<typeof payload, DocumentNode>(
-      "duplicate_manuscript",
+    await callCommand<ManuscriptCopyRequest, DocumentNode>("duplicate_manuscript", payload, 4)
+  ).data;
+}
+
+export async function confirmManuscriptCopy(
+  payload: ManuscriptCopyRequest,
+): Promise<DocumentNode | null> {
+  return (
+    await callCommand<ManuscriptCopyRequest, DocumentNode | null>(
+      "confirm_manuscript_copy",
       payload,
-      operationId !== undefined
-        ? 4
-        : placement !== undefined
-          ? 3
-          : destination === undefined
-            ? 1
-            : 2,
+      4,
     )
   ).data;
 }

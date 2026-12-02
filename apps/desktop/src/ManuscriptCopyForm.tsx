@@ -33,13 +33,18 @@ export function ManuscriptCopyForm({
   chapters,
   documents,
   disabled,
+  confirmDisabled,
   onCopy,
   unconfirmed,
 }: {
   readonly chapters: readonly DocumentTreeNode[];
   readonly documents: readonly DocumentNode[];
   readonly disabled: boolean;
-  readonly onCopy: (attempt: ManuscriptCopyAttempt) => Promise<"saved" | "review" | "blocked">;
+  readonly confirmDisabled: boolean;
+  readonly onCopy: (
+    attempt: ManuscriptCopyAttempt,
+    action: "copy" | "confirm",
+  ) => Promise<"saved" | "review" | "blocked">;
   readonly unconfirmed: ManuscriptCopyAttempt | null;
 }) {
   const [reviewed, setSelection] = useState<CopySource | null>(null);
@@ -73,8 +78,8 @@ export function ManuscriptCopyForm({
     selection?.source.kind !== "scene" ||
     chapters.some((chapter) => chapter.id === selection.destination?.id);
   const canSubmit = !disabled && selection !== null && targetAvailable && title.trim().length > 0;
-  const submit = async (attempt: ManuscriptCopyAttempt) => {
-    const result = await onCopy(attempt);
+  const submit = async (attempt: ManuscriptCopyAttempt, action: "copy" | "confirm" = "copy") => {
+    const result = await onCopy(attempt, action);
     if (result !== "blocked") setSelection(null);
     if (result === "saved") setTitle("");
     if (result === "review") setTitle(attempt.title);
@@ -83,9 +88,17 @@ export function ManuscriptCopyForm({
     return (
       <div className="scene-chapter-choice">
         <p>
-          Für die Fassung „{unconfirmed.title}“ fehlt die Bestätigung. Beim erneuten Ausführen
-          erkennt KRAQEL eine bereits angelegte Fassung.
+          Für „{unconfirmed.title}“ fehlt die Bestätigung. Die Prüfung sucht nach der gespeicherten
+          Fassung. Wenn du den Auftrag erneut ausführst, kann KRAQEL die fehlende Fassung anlegen.
         </p>
+        <button
+          type="button"
+          className="compact secondary"
+          disabled={confirmDisabled}
+          onClick={() => void submit(unconfirmed, "confirm")}
+        >
+          Fassung nur prüfen
+        </button>
         <button
           type="button"
           className="compact secondary"

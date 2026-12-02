@@ -3240,6 +3240,57 @@ fn reorder_documents_impl(
         .map_err(|error| map_document_error(request_id, &error))
 }
 
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri owns command arguments"
+)]
+fn confirm_manuscript_copy(
+    state: State<'_, AppState>,
+    request: CommandRequest<DuplicateManuscriptRequest>,
+) -> Result<CommandResponse<Option<DocumentNode>>, CommandError> {
+    let id = request.request_id;
+    versioned_editor_command(4, request, |payload| {
+        confirm_manuscript_copy_impl(&state, id, &payload)
+    })
+}
+
+fn confirm_manuscript_copy_impl(
+    state: &AppState,
+    request_id: uuid::Uuid,
+    request: &DuplicateManuscriptRequest,
+) -> Result<Option<DocumentNode>, CommandError> {
+    let (Some(placement), Some(operation)) = (&request.placement, request.operation_id) else {
+        return Err(CommandError::invalid_request(
+            request_id,
+            "Zielposition oder Auftragskennung fehlt.",
+        ));
+    };
+    if request.source.project_id != request.project_id {
+        return Err(CommandError::invalid_request(
+            request_id,
+            "Die Projektkennung ist ungültig.",
+        ));
+    }
+    let mut opened = manager(state, request_id)?
+        .open_project_read_only(request.project_id.to_string())
+        .map_err(|error| map_project_error(request_id, &error))?;
+    DocumentRepository::new(opened.database_mut())
+        .confirm_manuscript_copy(
+            &request.source,
+            &request.children.iter().collect::<Vec<_>>(),
+            request.parent.as_ref(),
+            request.destination.as_ref(),
+            &request.title,
+            &ManuscriptPlacement {
+                index: placement.index,
+                siblings: &placement.siblings,
+                operation_id: Some(operation),
+            },
+        )
+        .map_err(|error| map_copy_error(request_id, &error))
+}
+
 fn duplicate_manuscript_impl(
     state: &AppState,
     request_id: uuid::Uuid,
@@ -3289,10 +3340,14 @@ fn duplicate_manuscript_impl(
             &request.title,
         )
     }
-    .map_err(|error| match error {
+    .map_err(|error| map_copy_error(request_id, &error))
+}
+
+fn map_copy_error(request_id: uuid::Uuid, error: &DocumentError) -> CommandError {
+    match error {
         DocumentError::NotFound => CommandError::conflict(request_id),
-        _ => map_document_error(request_id, &error),
-    })
+        _ => map_document_error(request_id, error),
+    }
 }
 
 fn move_chapter_to_position_impl(
@@ -4795,6 +4850,7 @@ pub fn run() {
             rename_document,
             reorder_documents,
             duplicate_manuscript,
+            confirm_manuscript_copy,
             move_chapter_to_position,
             move_scene_to_chapter,
             delete_document,
@@ -5882,6 +5938,11 @@ mod tests {
             }],
         });
         request.operation_id = Some(kraqel_domain::EntityId::new());
+        assert!(
+            super::confirm_manuscript_copy_impl(&state, REQUEST_ID, &request)
+                .unwrap()
+                .is_none()
+        );
         let inserted = super::duplicate_manuscript_impl(&state, REQUEST_ID, &request).unwrap();
         assert_eq!((inserted.parent_id, inserted.position), (Some(other.id), 0));
         check_copy_replay(&state, request, &inserted);
@@ -5899,10 +5960,22 @@ mod tests {
         let mut repo = super::DocumentRepository::new(opened.database_mut());
         let renamed = repo.rename_selected(inserted, "Neue Überschrift").unwrap();
         assert_eq!(
+            super::confirm_manuscript_copy_impl(state, REQUEST_ID, &request)
+                .unwrap()
+                .as_ref(),
+            Some(&renamed),
+        );
+        assert_eq!(
             super::duplicate_manuscript_impl(state, REQUEST_ID, &request).unwrap(),
             renamed
         );
         let old_title = std::mem::replace(&mut request.title, "Anderer Auftrag".into());
+        assert_eq!(
+            super::confirm_manuscript_copy_impl(state, REQUEST_ID, &request)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict,
+        );
         assert_eq!(
             super::duplicate_manuscript_impl(state, REQUEST_ID, &request)
                 .unwrap_err()
@@ -5918,6 +5991,12 @@ mod tests {
             &[],
         )
         .unwrap();
+        assert_eq!(
+            super::confirm_manuscript_copy_impl(state, REQUEST_ID, &request)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict,
+        );
         assert_eq!(
             super::duplicate_manuscript_impl(state, REQUEST_ID, &request)
                 .unwrap_err()

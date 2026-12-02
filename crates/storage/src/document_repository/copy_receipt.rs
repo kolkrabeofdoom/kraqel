@@ -1,5 +1,6 @@
 use super::{
-    DocumentError, DocumentNode, EntityId, OptionalExtension, Transaction, load_node, params,
+    Connection, DocumentError, DocumentNode, EntityId, OptionalExtension, Transaction, load_node,
+    params,
 };
 use kraqel_domain::ProjectId;
 use sha2::{Digest, Sha256};
@@ -35,11 +36,8 @@ impl Receipt {
         })
     }
 
-    pub(super) fn resolve(
-        &self,
-        tx: &Transaction<'_>,
-    ) -> Result<Option<DocumentNode>, DocumentError> {
-        let mut objects = tx.prepare(
+    fn table_exists(db: &Connection) -> Result<bool, DocumentError> {
+        let mut objects = db.prepare(
             "SELECT type,name,sql FROM main.sqlite_schema WHERE tbl_name='manuscript_copy_receipt' COLLATE NOCASE",
         )?;
         let mut rows = objects.query([])?;
@@ -51,10 +49,16 @@ impl Receipt {
             {
                 return Err(DocumentError::InvalidStoredData);
             }
-        } else {
-            tx.execute_batch(COPY_RECEIPT_SCHEMA)?;
+            return Ok(true);
         }
-        let existing: Option<(Vec<u8>, String)> = tx.query_row(
+        Ok(false)
+    }
+
+    pub(super) fn resolve(&self, db: &Connection) -> Result<Option<DocumentNode>, DocumentError> {
+        if !Self::table_exists(db)? {
+            return Ok(None);
+        }
+        let existing: Option<(Vec<u8>, String)> = db.query_row(
             "SELECT fingerprint,copy_id FROM main.manuscript_copy_receipt WHERE project_id=?1 AND operation_id=?2",
             params![self.project.to_string(), self.operation.to_string()],
             |r| Ok((r.get(0)?, r.get(1)?)),
@@ -66,7 +70,7 @@ impl Receipt {
             return Err(DocumentError::RevisionConflict);
         }
         load_node(
-            tx,
+            db,
             self.project,
             EntityId::parse(&id).ok_or(DocumentError::InvalidStoredData)?,
         )
@@ -74,6 +78,9 @@ impl Receipt {
     }
 
     pub(super) fn store(&self, tx: &Transaction<'_>, id: EntityId) -> Result<(), DocumentError> {
+        if !Self::table_exists(tx)? {
+            tx.execute_batch(COPY_RECEIPT_SCHEMA)?;
+        }
         tx.execute(
             "INSERT INTO main.manuscript_copy_receipt (project_id,operation_id,fingerprint,copy_id) VALUES (?1,?2,?3,?4)",
             params![self.project.to_string(), self.operation.to_string(), self.fingerprint.as_slice(), id.to_string()],

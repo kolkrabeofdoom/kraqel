@@ -419,7 +419,25 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await expect(chapters).toHaveCount(1);
   await source.selectOption({ label: "Kapitel 1" });
   await title.fill("Alternatives Ende");
+  await page.evaluate(() =>
+    sessionStorage.setItem("kraqel-e2e-lose-manuscript-copy-response", "before"),
+  );
   await create.click();
+  const checkReceipt = page.getByRole("button", { name: "Fassung nur prüfen", exact: true });
+  const retryCopy = page.getByRole("button", {
+    name: "Fassungsauftrag erneut ausführen",
+    exact: true,
+  });
+  await checkReceipt.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "noch keine Fassung bestätigt" }),
+  ).toBeVisible();
+  await expect(chapters).toHaveCount(1);
+  await page.evaluate(() =>
+    sessionStorage.setItem("kraqel-e2e-lose-manuscript-copy-response", "1"),
+  );
+  await retryCopy.click();
+  await checkReceipt.click();
   await expect(chapters).toHaveCount(2);
   const copied = chapters.filter({
     has: page.getByRole("button", { name: "Neue Szene in Alternatives Ende", exact: true }),
@@ -485,7 +503,7 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await page.getByRole("button", { name: "Projektübersicht", exact: true }).click();
   await expect(page.getByRole("button", { name: "Im Projekt bleiben", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Fassungsauftrag erneut ausführen", exact: true }).click();
+  await retryCopy.click();
   await expect(renamed.locator(".scene-button")).toHaveText([
     "Szene 1",
     "Szene 1",

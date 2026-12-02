@@ -15,15 +15,22 @@ pub struct ManuscriptPlacement<'a> {
 impl ManuscriptPlacement<'_> {
     fn receipt(
         &self,
-        project: kraqel_domain::ProjectId,
-        source_and_target: &impl serde::Serialize,
+        source: &DocumentNode,
+        children: &[&DocumentNode],
+        parent: Option<&DocumentNode>,
+        target: Option<&DocumentNode>,
+        title: &str,
     ) -> Result<Option<super::copy_receipt::Receipt>, DocumentError> {
         self.operation_id
             .map(|op| {
                 super::copy_receipt::Receipt::new(
-                    project,
+                    source.project_id,
                     op,
-                    &(source_and_target, self.index, self.siblings),
+                    &(
+                        (source, children, parent, target, title),
+                        self.index,
+                        self.siblings,
+                    ),
                 )
             })
             .transpose()
@@ -31,6 +38,36 @@ impl ManuscriptPlacement<'_> {
 }
 
 impl DocumentRepository<'_> {
+    /// Looks up an existing v4 copy in one read-only snapshot of its original project.
+    ///
+    /// # Errors
+    /// Rejects unreadable projects, incompatible schemas, changed requests and deleted copies.
+    pub fn confirm_manuscript_copy(
+        &self,
+        source: &DocumentNode,
+        children: &[&DocumentNode],
+        parent: Option<&DocumentNode>,
+        destination: Option<&DocumentNode>,
+        title: &str,
+        placement: &ManuscriptPlacement<'_>,
+    ) -> Result<Option<DocumentNode>, DocumentError> {
+        validate_copy_parents(source, parent, destination)?;
+        let receipt = placement
+            .receipt(source, children, parent, destination.or(parent), title)?
+            .ok_or(DocumentError::InvalidInput)?;
+        // Deferred read transaction, including receipt and live node in one snapshot.
+        let tx = self.database.connection().unchecked_transaction()?;
+        let version = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        let single_project: bool = tx.query_row(
+            "SELECT count(*)=1 AND min(id)=?1 FROM project",
+            [source.project_id.to_string()],
+            |r| r.get(0),
+        )?;
+        if !crate::supported_current_schema(version) || !single_project {
+            return Err(DocumentError::InvalidStoredData);
+        }
+        receipt.resolve(&tx)
+    }
     /// Copies manuscript documents into new rows. Metadata links stay with the original IDs.
     ///
     /// # Errors
@@ -116,16 +153,7 @@ impl DocumentRepository<'_> {
         title: &str,
         placement: ManuscriptPlacement<'_>,
     ) -> Result<DocumentNode, DocumentError> {
-        if source.parent_id != source_parent.map(|node| node.id)
-            || source_parent.is_some_and(|node| {
-                node.project_id != source.project_id
-                    || node.kind != DocumentKind::Chapter
-                    || node.parent_id.is_some()
-            })
-            || destination.is_some_and(|node| Some(node.id) == source.parent_id)
-        {
-            return Err(DocumentError::InvalidParent);
-        }
+        validate_copy_parents(source, source_parent, destination)?;
         self.copy_reviewed_documents(
             source,
             listed_children,
@@ -153,10 +181,9 @@ impl DocumentRepository<'_> {
         if !crate::supported_current_schema(schema) {
             return Err(DocumentError::InvalidStoredData);
         }
-        let source_and_target = (source, listed_children, source_parent, destination, title);
         let receipt = placement
             .as_ref()
-            .map(|p| p.receipt(project, &source_and_target))
+            .map(|p| p.receipt(source, listed_children, source_parent, destination, title))
             .transpose()?
             .flatten();
         if let Some(receipt) = &receipt
@@ -241,6 +268,24 @@ impl DocumentRepository<'_> {
         transaction.commit()?;
         Ok(copy)
     }
+}
+
+fn validate_copy_parents(
+    source: &DocumentNode,
+    parent: Option<&DocumentNode>,
+    destination: Option<&DocumentNode>,
+) -> Result<(), DocumentError> {
+    if source.parent_id != parent.map(|node| node.id)
+        || parent.is_some_and(|node| {
+            node.project_id != source.project_id
+                || node.kind != DocumentKind::Chapter
+                || node.parent_id.is_some()
+        })
+        || destination.is_some_and(|node| Some(node.id) == source.parent_id)
+    {
+        return Err(DocumentError::InvalidParent);
+    }
+    Ok(())
 }
 
 fn reviewed_parent(
