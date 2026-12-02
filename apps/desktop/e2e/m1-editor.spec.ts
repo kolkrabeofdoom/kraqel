@@ -476,7 +476,13 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await target.selectOption({ label: "Neues Ziel" });
   await position.selectOption("0");
   await expect(title).toHaveValue("Szene 1");
+  await page.evaluate(() =>
+    sessionStorage.setItem("kraqel-e2e-lose-manuscript-copy-response", "1"),
+  );
   await create.click();
+  await other.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
+  await expect(other.locator(".tree-chapter").last().locator(".scene-button")).toHaveCount(4);
+  await page.getByRole("button", { name: "Fassungsauftrag erneut ausführen", exact: true }).click();
   await expect(renamed.locator(".scene-button")).toHaveText([
     "Szene 1",
     "Szene 1",

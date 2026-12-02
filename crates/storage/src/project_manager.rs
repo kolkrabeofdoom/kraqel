@@ -1366,6 +1366,9 @@ mod tests {
         let id = project.id.to_string();
         let opened = manager.create_project(&id, &project).unwrap();
         let source = opened.database().connection();
+        source
+            .execute_batch(crate::document_repository::COPY_RECEIPT_SCHEMA)
+            .unwrap();
         let scene = EntityId::new().to_string();
         source.execute("INSERT INTO document(id,project_id,kind,title,plain_text,position,created_at,updated_at)
             VALUES(?1,?2,'scene','Süd','VERWORFENERABSATZ',0,'t','t')", params![scene,id]).unwrap();
@@ -1398,6 +1401,14 @@ mod tests {
         );
         let main = published.join(DATABASE_FILE_NAME);
         let db = super::open_read_only(&main).unwrap();
+        let receipt_table: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='manuscript_copy_receipt')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!receipt_table);
         let row: (String, i64) = db
             .query_row(
                 "SELECT plain_text,revision FROM document WHERE id=?1",

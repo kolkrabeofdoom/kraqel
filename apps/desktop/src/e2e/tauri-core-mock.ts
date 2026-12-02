@@ -84,6 +84,7 @@ interface StoryLink {
 
 interface TestState {
   projects: TestProject[];
+  manuscriptCopyReceipts?: Record<string, { digest: string; nodeId: EntityId }>;
 }
 
 interface CommandRequest {
@@ -127,21 +128,23 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
     Array.isArray(request?.payload.expectedChildIds) &&
     request.payload.expectedChildIds.length > 0;
   const version =
-    ((command === "delete_document" || command === "rename_document") &&
-      request?.payload.expectedParentId !== undefined) ||
-    (command === "duplicate_manuscript" && request?.payload.placement !== undefined)
-      ? 3
-      : guardedDelete ||
-          (command === "duplicate_manuscript" && request?.payload.destination !== undefined) ||
-          (command === "move_scene_to_chapter" && request?.payload.targetIndex !== undefined) ||
-          [
-            "save_editor_scene",
-            "load_editor_scene",
-            "save_scene_draft_copy",
-            "confirm_scene_draft_copy",
-          ].includes(command)
-        ? 2
-        : 1;
+    command === "duplicate_manuscript" && request?.payload.operationId !== undefined
+      ? 4
+      : ((command === "delete_document" || command === "rename_document") &&
+            request?.payload.expectedParentId !== undefined) ||
+          (command === "duplicate_manuscript" && request?.payload.placement !== undefined)
+        ? 3
+        : guardedDelete ||
+            (command === "duplicate_manuscript" && request?.payload.destination !== undefined) ||
+            (command === "move_scene_to_chapter" && request?.payload.targetIndex !== undefined) ||
+            [
+              "save_editor_scene",
+              "load_editor_scene",
+              "save_scene_draft_copy",
+              "confirm_scene_draft_copy",
+            ].includes(command)
+          ? 2
+          : 1;
   if (!request || request.contractVersion !== version)
     throw new Error("Invalid E2E command request");
 
@@ -160,7 +163,11 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
   const data =
     command === "save_scene_draft_copy" || command === "confirm_scene_draft_copy"
       ? await handleDraftCopy(command, request)
-      : execute(command, request);
+      : execute(
+          command,
+          request,
+          version === 4 ? await sha256(JSON.stringify(request.payload)) : undefined,
+        );
   const gate = responseGates[command];
   if (gate && sessionStorage.getItem(gate[0])) {
     const [flag, releaseEvent] = gate;
@@ -179,6 +186,11 @@ export async function invoke<T>(command: string, args: InvokeArgs = {}): Promise
 // Test receipts belong to this command session; project fixtures persist across page loads.
 const draftCopyReceipts = new Map<string, { digest: string; node: DocumentNode }>();
 
+async function sha256(input: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function handleDraftCopy(
   command: "confirm_scene_draft_copy" | "save_scene_draft_copy",
   request: CommandRequest,
@@ -192,10 +204,7 @@ async function handleDraftCopy(
     copyId,
     payload.content,
   ]);
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  const digest = Array.from(new Uint8Array(hash), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+  const digest = await sha256(input);
   const receipt = draftCopyReceipts.get(copyId);
   if (receipt || command === "confirm_scene_draft_copy") {
     const current = readState()
@@ -231,6 +240,7 @@ async function handleDraftCopy(
 function execute(
   command: string,
   { payload, requestId, contractVersion }: CommandRequest,
+  copyDigest?: string,
 ): unknown {
   const state = readState();
 
@@ -421,6 +431,21 @@ function execute(
       return workspace(findProject(state, payload.projectId));
     case "duplicate_manuscript": {
       const current = findProject(state, payload.projectId);
+      const operationId = parseEntityId(String(payload.operationId));
+      if (contractVersion === 4 && (!operationId || !payload.placement))
+        throw new Error("Invalid E2E manuscript copy request");
+      const receipt = operationId && state.manuscriptCopyReceipts?.[operationId];
+      if (receipt) {
+        const node = current.documents.find(({ node }) => node.id === receipt.nodeId)?.node;
+        if (receipt.digest === copyDigest && node) return node;
+        throw {
+          contractVersion,
+          requestId,
+          code: "CONFLICT",
+          message: "Copy receipt conflict",
+          retryable: false,
+        };
+      }
       const source = payload.source as DocumentNode;
       const parent = payload.parent as DocumentNode | null;
       const destination = payload.destination as DocumentNode | undefined;
@@ -509,7 +534,15 @@ function execute(
       }
       const result = copy(original, parentId, title, placement?.index);
       for (const child of sources) copy(child, result.id, child.node.title);
+      if (operationId && copyDigest) {
+        state.manuscriptCopyReceipts ??= {};
+        state.manuscriptCopyReceipts[operationId] = { digest: copyDigest, nodeId: result.id };
+      }
       writeState(state);
+      if (sessionStorage.getItem("kraqel-e2e-lose-manuscript-copy-response")) {
+        sessionStorage.removeItem("kraqel-e2e-lose-manuscript-copy-response");
+        throw new Error("Controlled response loss after manuscript copy commit");
+      }
       return result;
     }
     case "create_document": {

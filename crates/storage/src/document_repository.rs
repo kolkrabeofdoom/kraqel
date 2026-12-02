@@ -15,7 +15,10 @@ use serde_json::{Value, json};
 
 use crate::{Database, StorageError};
 
+mod copy_receipt;
 mod copying;
+pub(crate) use copy_receipt::COPY_RECEIPT_SCHEMA;
+pub use copying::ManuscriptPlacement;
 mod deletion;
 pub use deletion::DeletePreview;
 

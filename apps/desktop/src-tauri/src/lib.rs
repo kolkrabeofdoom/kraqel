@@ -30,7 +30,7 @@ use kraqel_git_service::{
 };
 use kraqel_storage::{
     continuity_repository::{ContinuityError, ContinuityRepository},
-    document_repository::{DocumentError, DocumentRepository, OutlineMove},
+    document_repository::{DocumentError, DocumentRepository, ManuscriptPlacement, OutlineMove},
     media_repository::{MediaError, MediaRepository},
     project_manager::{
         PreparedHandoff, ProjectError, ProjectManager, SceneBasisComparison, SceneBasisReceipt,
@@ -207,6 +207,7 @@ struct DuplicatePlacement {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DuplicateManuscriptRequest {
+    operation_id: Option<EntityId>,
     placement: Option<DuplicatePlacement>,
     destination: Option<DocumentNode>,
     project_id: ProjectId,
@@ -1096,6 +1097,18 @@ fn duplicate_manuscript(
     state: State<'_, AppState>,
     request: CommandRequest<DuplicateManuscriptRequest>,
 ) -> Result<CommandResponse<DocumentNode>, CommandError> {
+    if request.contract_version == 4 || request.payload.operation_id.is_some() {
+        let id = request.request_id;
+        return versioned_editor_command(4, request, |payload| {
+            if payload.placement.is_none() || payload.operation_id.is_none() {
+                return Err(CommandError::invalid_request(
+                    id,
+                    "Zielposition oder Auftragskennung fehlt.",
+                ));
+            }
+            duplicate_manuscript_impl(&state, id, &payload)
+        });
+    }
     if request.contract_version == 3 || request.payload.placement.is_some() {
         let id = request.request_id;
         return versioned_editor_command(3, request, |payload| {
@@ -3246,13 +3259,17 @@ fn duplicate_manuscript_impl(
     let mut repo = DocumentRepository::new(opened.database_mut());
     if let Some(placement) = &request.placement {
         let children: Vec<_> = request.children.iter().collect();
-        repo.duplicate_manuscript_at(
+        repo.copy_at_placement(
             &request.source,
             &children,
             request.parent.as_ref(),
             request.destination.as_ref(),
             &request.title,
-            (placement.index, &placement.siblings),
+            ManuscriptPlacement {
+                index: placement.index,
+                siblings: &placement.siblings,
+                operation_id: request.operation_id,
+            },
         )
     } else if let Some(destination) = &request.destination {
         let parent = request
@@ -5809,6 +5826,7 @@ mod tests {
         )
         .unwrap();
         let mut request = super::DuplicateManuscriptRequest {
+            operation_id: None,
             placement: None,
             project_id: workspace.project.id,
             source: scene.clone(),
@@ -5863,8 +5881,49 @@ mod tests {
                 ..copy
             }],
         });
+        request.operation_id = Some(kraqel_domain::EntityId::new());
         let inserted = super::duplicate_manuscript_impl(&state, REQUEST_ID, &request).unwrap();
         assert_eq!((inserted.parent_id, inserted.position), (Some(other.id), 0));
+        check_copy_replay(&state, request, &inserted);
+    }
+
+    fn check_copy_replay(
+        state: &AppState,
+        mut request: super::DuplicateManuscriptRequest,
+        inserted: &kraqel_domain::DocumentNode,
+    ) {
+        let mut opened = super::manager(state, REQUEST_ID)
+            .unwrap()
+            .open_project(request.project_id.to_string())
+            .unwrap();
+        let mut repo = super::DocumentRepository::new(opened.database_mut());
+        let renamed = repo.rename_selected(inserted, "Neue Überschrift").unwrap();
+        assert_eq!(
+            super::duplicate_manuscript_impl(state, REQUEST_ID, &request).unwrap(),
+            renamed
+        );
+        let old_title = std::mem::replace(&mut request.title, "Anderer Auftrag".into());
+        assert_eq!(
+            super::duplicate_manuscript_impl(state, REQUEST_ID, &request)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
+        request.title = old_title;
+        repo.delete(
+            renamed.project_id,
+            renamed.id,
+            &renamed.title,
+            renamed.revision,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            super::duplicate_manuscript_impl(state, REQUEST_ID, &request)
+                .unwrap_err()
+                .code,
+            CommandErrorCode::Conflict
+        );
     }
 
     #[test]

@@ -5,6 +5,31 @@ use super::{
     validate_reorder_parent, validate_title, write_order,
 };
 
+/// Reviewed destination order and optional v4 retry identity.
+pub struct ManuscriptPlacement<'a> {
+    pub index: usize,
+    pub siblings: &'a [DocumentNode],
+    pub operation_id: Option<EntityId>,
+}
+
+impl ManuscriptPlacement<'_> {
+    fn receipt(
+        &self,
+        project: kraqel_domain::ProjectId,
+        source_and_target: &impl serde::Serialize,
+    ) -> Result<Option<super::copy_receipt::Receipt>, DocumentError> {
+        self.operation_id
+            .map(|op| {
+                super::copy_receipt::Receipt::new(
+                    project,
+                    op,
+                    &(source_and_target, self.index, self.siblings),
+                )
+            })
+            .transpose()
+    }
+}
+
 impl DocumentRepository<'_> {
     /// Copies manuscript documents into new rows. Metadata links stay with the original IDs.
     ///
@@ -64,6 +89,33 @@ impl DocumentRepository<'_> {
         title: &str,
         placement: (usize, &[DocumentNode]),
     ) -> Result<DocumentNode, DocumentError> {
+        self.copy_at_placement(
+            source,
+            listed_children,
+            source_parent,
+            destination,
+            title,
+            ManuscriptPlacement {
+                index: placement.0,
+                siblings: placement.1,
+                operation_id: None,
+            },
+        )
+    }
+
+    /// Resolves a previously committed copy or inserts it at the reviewed position.
+    ///
+    /// # Errors
+    /// Changed bindings, a deleted copy, or an incompatible receipt reject the transaction.
+    pub fn copy_at_placement(
+        &mut self,
+        source: &DocumentNode,
+        listed_children: &[&DocumentNode],
+        source_parent: Option<&DocumentNode>,
+        destination: Option<&DocumentNode>,
+        title: &str,
+        placement: ManuscriptPlacement<'_>,
+    ) -> Result<DocumentNode, DocumentError> {
         if source.parent_id != source_parent.map(|node| node.id)
             || source_parent.is_some_and(|node| {
                 node.project_id != source.project_id
@@ -91,7 +143,7 @@ impl DocumentRepository<'_> {
         source_parent: Option<&DocumentNode>,
         destination: Option<&DocumentNode>,
         title: &str,
-        placement: Option<(usize, &[DocumentNode])>,
+        placement: Option<ManuscriptPlacement<'_>>,
     ) -> Result<DocumentNode, DocumentError> {
         validate_title(title)?;
         let transaction = self.database.transaction()?;
@@ -101,31 +153,28 @@ impl DocumentRepository<'_> {
         if !crate::supported_current_schema(schema) {
             return Err(DocumentError::InvalidStoredData);
         }
+        let source_and_target = (source, listed_children, source_parent, destination, title);
+        let receipt = placement
+            .as_ref()
+            .map(|p| p.receipt(project, &source_and_target))
+            .transpose()?
+            .flatten();
+        if let Some(receipt) = &receipt
+            && let Some(copy) = receipt.resolve(&transaction)?
+        {
+            return Ok(copy);
+        }
+        let placement = placement.map(|p| (p.index, p.siblings));
         if load_node(&transaction, project, source.id)? != *source {
             return Err(DocumentError::RevisionConflict);
         }
-        let parent = match (source.kind, source.parent_id, destination) {
-            (DocumentKind::Chapter, None, None) => None,
-            (DocumentKind::Scene, Some(_), Some(target))
-                if target.kind == DocumentKind::Chapter
-                    && target.parent_id.is_none()
-                    && target.project_id == project
-                    && listed_children.is_empty() =>
-            {
-                if let Some(reviewed) = source_parent {
-                    if load_node(&transaction, project, reviewed.id)? != *reviewed {
-                        return Err(DocumentError::RevisionConflict);
-                    }
-                } else {
-                    validate_reorder_parent(&transaction, project, source.parent_id)?;
-                }
-                if load_node(&transaction, project, target.id)? != *target {
-                    return Err(DocumentError::RevisionConflict);
-                }
-                Some(target.id)
-            }
-            _ => return Err(DocumentError::InvalidParent),
-        };
+        let parent = reviewed_parent(
+            &transaction,
+            source,
+            listed_children,
+            source_parent,
+            destination,
+        )?;
         let actual_children = sibling_ids(&transaction, project, Some(source.id))?;
         if !actual_children
             .iter()
@@ -186,9 +235,44 @@ impl DocumentRepository<'_> {
             write_order(&transaction, project, parent, &ids, &timestamp)?;
             copy.position = u32::try_from(index).map_err(|_| DocumentError::InvalidInput)?;
         }
+        if let Some(receipt) = receipt {
+            receipt.store(&transaction, copy.id)?;
+        }
         transaction.commit()?;
         Ok(copy)
     }
+}
+
+fn reviewed_parent(
+    transaction: &Transaction<'_>,
+    source: &DocumentNode,
+    listed_children: &[&DocumentNode],
+    source_parent: Option<&DocumentNode>,
+    destination: Option<&DocumentNode>,
+) -> Result<Option<EntityId>, DocumentError> {
+    let project = source.project_id;
+    Ok(match (source.kind, source.parent_id, destination) {
+        (DocumentKind::Chapter, None, None) => None,
+        (DocumentKind::Scene, Some(_), Some(target))
+            if target.kind == DocumentKind::Chapter
+                && target.parent_id.is_none()
+                && target.project_id == project
+                && listed_children.is_empty() =>
+        {
+            if let Some(reviewed) = source_parent {
+                if load_node(transaction, project, reviewed.id)? != *reviewed {
+                    return Err(DocumentError::RevisionConflict);
+                }
+            } else {
+                validate_reorder_parent(transaction, project, source.parent_id)?;
+            }
+            if load_node(transaction, project, target.id)? != *target {
+                return Err(DocumentError::RevisionConflict);
+            }
+            Some(target.id)
+        }
+        _ => return Err(DocumentError::InvalidParent),
+    })
 }
 
 fn validate_placement(

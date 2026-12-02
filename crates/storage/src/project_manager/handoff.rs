@@ -17,10 +17,17 @@ fn io_error(source: io::Error) -> ProjectError {
 type SchemaObject = (String, String, String, Option<String>);
 
 pub(super) fn schema(db: &Connection) -> Result<Vec<SchemaObject>, ProjectError> {
-    let mut stmt =
-        db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name")?;
+    // Local command receipts are excluded from the logical working copy. A different
+    // definition, index or trigger remains visible to the regular schema check.
+    let mut stmt = db.prepare(
+        "SELECT type,name,tbl_name,sql FROM sqlite_schema
+         WHERE NOT (type='table' AND name='manuscript_copy_receipt'
+                    AND tbl_name=name AND sql IS ?1) ORDER BY type,name",
+    )?;
     Ok(stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .query_map([crate::document_repository::COPY_RECEIPT_SCHEMA], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?
         .collect::<Result<_, _>>()?)
 }
 

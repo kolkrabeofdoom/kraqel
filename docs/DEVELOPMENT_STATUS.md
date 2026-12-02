@@ -1,5 +1,12 @@
 # Entwicklungsstatus
 
+**Studio · Verlorene Kopierbestätigung · 2. Dezember 2026.** Während das Projekt geöffnet ist,
+bleibt ein unbestätigter Fassungsauftrag mit seiner ursprünglichen Auswahl im Arbeitsspeicher. Die
+ausdrückliche Wiederholung verwendet dieselbe Auftragskennung. SQLite speichert Kopie und Beleg
+gemeinsam und liefert bei einer Wiederholung den aktuellen Eintrag. Wurde die Kopie gelöscht, bleibt
+der Auftrag verbraucht. Die lokale Belegtabelle enthält Kennungen und Prüfsummen. Eine logische
+Arbeitskopie oder ein Git-Snapshot enthält diese Tabelle nicht.
+
 **Studio · Fassungen auswählen und öffnen · 1. Dezember 2026.** Gleichnamige Vorlagen im selben
 Kapitel sind anhand ihrer Position unterscheidbar. Nach der Anlage führt die Erfolgsmeldung auf
 Wunsch direkt in die Szenenfassung oder zur ersten Szene einer Kapitelfassung. Der Wechsel nutzt die

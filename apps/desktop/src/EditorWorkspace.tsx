@@ -1,5 +1,5 @@
 import { ManuscriptPositionSelect } from "./ManuscriptPositionSelect";
-import { ManuscriptCopyForm, type CopySource } from "./ManuscriptCopyForm";
+import { ManuscriptCopyForm, type ManuscriptCopyAttempt } from "./ManuscriptCopyForm";
 import { DeleteConfirmation } from "./DeleteConfirmation";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -145,6 +145,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [creatingChapter, setCreatingChapter] = useState(false);
   const [importing, setImporting] = useState(false);
   const [sceneNotice, setSceneNotice] = useState<string | { text: string; nodeId: EntityId }>("");
+  const [unconfirmedCopy, setUnconfirmedCopy] = useState<ManuscriptCopyAttempt | null>(null);
   const sceneRequest = useRef(false);
   const sceneActivity = useRef(0);
   const noteSceneActivity = useCallback(() => {
@@ -494,10 +495,8 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
     }
   };
 
-  const copyManuscript = async (
-    { source, children, parent, destination, placement }: CopySource,
-    title: string,
-  ) => {
+  const copyManuscript = async (attempt: ManuscriptCopyAttempt) => {
+    const { source, children, parent, destination, placement } = attempt.selection;
     if (changingOutline || sceneRequest.current || titleBlocksRemoval(source.id))
       return "blocked" as const;
     sceneRequest.current = true;
@@ -514,22 +513,37 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         source,
         children,
         parent,
-        title,
+        attempt.title,
         destination && destination.id !== parent?.id ? destination : undefined,
         placement,
+        attempt.operationId,
       );
+      setUnconfirmedCopy(null);
       setError(null);
-      setSceneNotice({ text: `Die Fassung „${copy.title}“ wurde angelegt.`, nodeId: copy.id });
+      setSceneNotice({
+        text: unconfirmedCopy
+          ? `Die Fassung „${copy.title}“ ist bestätigt.`
+          : `Die Fassung „${copy.title}“ wurde angelegt.`,
+        nodeId: copy.id,
+      });
       requestOutline();
       return "saved" as const;
     } catch (cause) {
-      setError(
-        cause instanceof KraqelCommandError && cause.code === "CONFLICT"
-          ? "Vorlage, Zielkapitel oder Reihenfolge haben sich geändert. Prüfe den Manuskriptbaum und wähle erneut."
-          : "Die Anlage der Fassung konnte nicht bestätigt werden. Prüfe den Manuskriptbaum vor einem weiteren Versuch.",
-      );
       requestOutline();
-      return "review" as const;
+      if (cause instanceof KraqelCommandError && cause.code !== "INTERNAL") {
+        setUnconfirmedCopy(null);
+        setError(
+          cause.code === "CONFLICT"
+            ? "Die Fassung oder die gewählte Gliederung hat sich geändert. Prüfe den Manuskriptbaum und wähle erneut."
+            : "Der Fassungsauftrag wurde abgewiesen. Prüfe die Vorlage und den Versionsstand.",
+        );
+        return "review" as const;
+      }
+      setUnconfirmedCopy(attempt);
+      setError(
+        "Die Anlage der Fassung konnte nicht bestätigt werden. Du kannst denselben Auftrag erneut ausführen.",
+      );
+      return "blocked" as const;
     } finally {
       sceneRequest.current = false;
       setChangingOutline(false);
@@ -751,7 +765,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                 <OutlinePositionChoice {...positionChoiceProps} />
               </details>
             )}
-            {tree.length > 0 && (
+            {(tree.length > 0 || unconfirmedCopy) && (
               <details className="chapter-position">
                 <summary>Manuskriptfassung anlegen</summary>
                 <ManuscriptCopyForm
@@ -759,6 +773,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   documents={workspace.documents}
                   disabled={positionChoiceProps.disabled}
                   onCopy={copyManuscript}
+                  unconfirmed={unconfirmedCopy}
                 />
               </details>
             )}

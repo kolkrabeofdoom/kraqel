@@ -39,24 +39,25 @@ import {
 import type { EditorDocument } from "@kraqel/editor";
 
 export const COMMAND_CONTRACT_VERSION = 1 as const;
+type CommandContractVersion = 1 | 2 | 3 | 4;
 
 export type CommandErrorCode =
   "INVALID_REQUEST" | "UNSUPPORTED_CONTRACT_VERSION" | "CONFLICT" | "INTERNAL";
 
 export interface CommandRequest<T> {
-  readonly contractVersion: 1 | 2 | 3;
+  readonly contractVersion: CommandContractVersion;
   readonly requestId: Uuid;
   readonly payload: T;
 }
 
 export interface CommandResponse<T> {
-  readonly contractVersion: 1 | 2 | 3;
+  readonly contractVersion: CommandContractVersion;
   readonly requestId: Uuid;
   readonly data: T;
 }
 
 export interface CommandErrorContract {
-  readonly contractVersion: 1 | 2 | 3;
+  readonly contractVersion: CommandContractVersion;
   readonly requestId: Uuid;
   readonly code: CommandErrorCode;
   readonly message: string;
@@ -412,13 +413,29 @@ export async function duplicateManuscript(
   title: string,
   destination?: DocumentNode,
   placement?: { index: number; siblings: readonly DocumentNode[] },
+  operationId?: string,
 ): Promise<DocumentNode> {
-  const payload = { projectId, source, children, parent, title, destination, placement };
+  const payload = {
+    projectId,
+    source,
+    children,
+    parent,
+    title,
+    destination,
+    placement,
+    operationId,
+  };
   return (
     await callCommand<typeof payload, DocumentNode>(
       "duplicate_manuscript",
       payload,
-      placement !== undefined ? 3 : destination === undefined ? 1 : 2,
+      operationId !== undefined
+        ? 4
+        : placement !== undefined
+          ? 3
+          : destination === undefined
+            ? 1
+            : 2,
     )
   ).data;
 }
@@ -1408,7 +1425,7 @@ export async function commitProjectSnapshot(
 async function callCommand<TPayload, TData>(
   command: string,
   payload: TPayload,
-  contractVersion: 1 | 2 | 3 = COMMAND_CONTRACT_VERSION,
+  contractVersion: CommandContractVersion = COMMAND_CONTRACT_VERSION,
 ): Promise<CommandResponse<TData>> {
   const requestId = newRequestId();
   const request: CommandRequest<TPayload> = {
@@ -1445,7 +1462,7 @@ function newRequestId(): Uuid {
 function isCommandResponse<T>(
   value: unknown,
   requestId: Uuid,
-  contractVersion: 1 | 2 | 3 = COMMAND_CONTRACT_VERSION,
+  contractVersion: CommandContractVersion = COMMAND_CONTRACT_VERSION,
 ): value is CommandResponse<T> {
   if (!isRecord(value)) return false;
   return value.contractVersion === contractVersion && value.requestId === requestId;
@@ -1454,7 +1471,7 @@ function isCommandResponse<T>(
 function isCommandErrorContract(
   value: unknown,
   requestId: Uuid,
-  contractVersion: 1 | 2 | 3 = COMMAND_CONTRACT_VERSION,
+  contractVersion: CommandContractVersion = COMMAND_CONTRACT_VERSION,
 ): value is CommandErrorContract {
   if (!isRecord(value)) return false;
   return (

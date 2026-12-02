@@ -3,12 +3,18 @@ import { useState } from "react";
 import type { DocumentNode } from "@kraqel/domain";
 import type { DocumentTreeNode } from "@kraqel/editor";
 
-export interface CopySource {
+interface CopySource {
   readonly source: DocumentNode;
   readonly children: readonly DocumentNode[];
   readonly parent: DocumentNode | null;
   readonly destination: DocumentNode | null;
   readonly placement: { readonly index: number; readonly siblings: readonly DocumentNode[] };
+}
+
+export interface ManuscriptCopyAttempt {
+  readonly selection: CopySource;
+  readonly title: string;
+  readonly operationId: string;
 }
 
 function choiceOptions(nodes: readonly DocumentTreeNode[]) {
@@ -28,14 +34,13 @@ export function ManuscriptCopyForm({
   documents,
   disabled,
   onCopy,
+  unconfirmed,
 }: {
   readonly chapters: readonly DocumentTreeNode[];
   readonly documents: readonly DocumentNode[];
   readonly disabled: boolean;
-  readonly onCopy: (
-    selection: CopySource,
-    title: string,
-  ) => Promise<"saved" | "review" | "blocked">;
+  readonly onCopy: (attempt: ManuscriptCopyAttempt) => Promise<"saved" | "review" | "blocked">;
+  readonly unconfirmed: ManuscriptCopyAttempt | null;
 }) {
   const [reviewed, setSelection] = useState<CopySource | null>(null);
   const [title, setTitle] = useState("");
@@ -68,15 +73,37 @@ export function ManuscriptCopyForm({
     selection?.source.kind !== "scene" ||
     chapters.some((chapter) => chapter.id === selection.destination?.id);
   const canSubmit = !disabled && selection !== null && targetAvailable && title.trim().length > 0;
+  const submit = async (attempt: ManuscriptCopyAttempt) => {
+    const result = await onCopy(attempt);
+    if (result !== "blocked") setSelection(null);
+    if (result === "saved") setTitle("");
+    if (result === "review") setTitle(attempt.title);
+  };
+  if (unconfirmed) {
+    return (
+      <div className="scene-chapter-choice">
+        <p>
+          Für die Fassung „{unconfirmed.title}“ fehlt die Bestätigung. Beim erneuten Ausführen
+          erkennt KRAQEL eine bereits angelegte Fassung.
+        </p>
+        <button
+          type="button"
+          className="compact secondary"
+          disabled={disabled}
+          onClick={() => void submit(unconfirmed)}
+        >
+          Fassungsauftrag erneut ausführen
+        </button>
+      </div>
+    );
+  }
   return (
     <form
       className="scene-chapter-choice"
       onSubmit={async (event) => {
         event.preventDefault();
         if (!canSubmit || !selection) return;
-        const result = await onCopy(selection, title.trim());
-        if (result !== "blocked") setSelection(null);
-        if (result === "saved") setTitle("");
+        await submit({ selection, title: title.trim(), operationId: crypto.randomUUID() });
       }}
     >
       <label>
