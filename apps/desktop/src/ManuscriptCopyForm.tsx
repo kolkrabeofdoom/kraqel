@@ -1,5 +1,5 @@
 import { ManuscriptPositionSelect } from "./ManuscriptPositionSelect";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { DocumentNode } from "@kraqel/domain";
 import type { DocumentTreeNode } from "@kraqel/editor";
 
@@ -35,6 +35,7 @@ export function ManuscriptCopyForm({
   disabled,
   confirmDisabled,
   onCopy,
+  onDismiss,
   unconfirmed,
 }: {
   readonly chapters: readonly DocumentTreeNode[];
@@ -46,9 +47,19 @@ export function ManuscriptCopyForm({
     action: "copy" | "confirm",
   ) => Promise<"saved" | "review" | "blocked">;
   readonly unconfirmed: ManuscriptCopyAttempt | null;
+  readonly onDismiss: () => void;
 }) {
   const [reviewed, setSelection] = useState<CopySource | null>(null);
   const [title, setTitle] = useState("");
+  const dismissDialog = useRef<HTMLDialogElement>(null);
+  const sourceSelect = useRef<HTMLSelectElement>(null);
+  const focusAfterDismiss = useRef(false);
+  useLayoutEffect(() => {
+    if (!unconfirmed && focusAfterDismiss.current) {
+      focusAfterDismiss.current = false;
+      sourceSelect.current?.focus();
+    }
+  }, [unconfirmed]);
   const selection =
     reviewed && documents.some((node) => node.id === reviewed.source.id) ? reviewed : null;
   const orderedChildren = (parentId: DocumentNode["parentId"]) =>
@@ -107,6 +118,43 @@ export function ManuscriptCopyForm({
         >
           Fassungsauftrag erneut ausführen
         </button>
+        <button
+          type="button"
+          className="compact secondary"
+          disabled={confirmDisabled}
+          onClick={() => dismissDialog.current?.showModal()}
+        >
+          Auftrag beiseitelegen
+        </button>
+        <dialog
+          ref={dismissDialog}
+          aria-labelledby="dismiss-copy-title"
+          aria-describedby="dismiss-copy-description"
+        >
+          <h2 id="dismiss-copy-title">Unbestätigten Auftrag beiseitelegen?</h2>
+          <p id="dismiss-copy-description">
+            Eine bereits angelegte Fassung „{unconfirmed.title}“ bleibt im Manuskript. Wenn du
+            diesen Auftrag beiseitelegst, endet die Möglichkeit, ihn hier zu prüfen oder zu
+            wiederholen.
+          </p>
+          <button type="button" onClick={() => dismissDialog.current?.close()}>
+            Auftrag behalten
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={confirmDisabled}
+            onClick={() => {
+              dismissDialog.current?.close();
+              focusAfterDismiss.current = true;
+              setSelection(null);
+              setTitle("");
+              onDismiss();
+            }}
+          >
+            Auftrag beiseitelegen
+          </button>
+        </dialog>
       </div>
     );
   }
@@ -122,6 +170,7 @@ export function ManuscriptCopyForm({
       <label>
         Vorlage
         <select
+          ref={sourceSelect}
           value={selection?.source.id ?? ""}
           disabled={disabled}
           onChange={(event) => selectSource(event.target.value)}

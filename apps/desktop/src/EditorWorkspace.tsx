@@ -1,4 +1,5 @@
 import { ManuscriptPositionSelect } from "./ManuscriptPositionSelect";
+import { ManuscriptSceneFinder } from "./ManuscriptSceneFinder";
 import { ManuscriptCopyForm, type ManuscriptCopyAttempt } from "./ManuscriptCopyForm";
 import { DeleteConfirmation } from "./DeleteConfirmation";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
@@ -127,6 +128,11 @@ type StudioWorkspace = Workspace & {
 function includeCreatedNode(documents: readonly DocumentNode[], node: DocumentNode) {
   return documents.some(({ id }) => id === node.id) ? documents : [...documents, node];
 }
+
+const unconfirmedCopyError =
+  "Die Anlage der Fassung konnte nicht bestätigt werden. Prüfe den Beleg oder führe denselben Auftrag erneut aus.";
+const unconfirmedReceiptError =
+  "Der Beleg für die Fassung konnte nicht bestätigt werden. Der ursprüngliche Auftrag bleibt offen.";
 
 export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspaceProps) {
   const [workspace, setWorkspace] = useState<StudioWorkspace>(initialWorkspace);
@@ -548,9 +554,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
       return "saved" as const;
     } catch (cause) {
       if (action === "confirm") {
-        setError(
-          "Der Beleg für die Fassung konnte nicht bestätigt werden. Der ursprüngliche Auftrag bleibt offen.",
-        );
+        setError(unconfirmedReceiptError);
         return "blocked" as const;
       }
       requestOutline();
@@ -564,9 +568,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
         return "review" as const;
       }
       setUnconfirmedCopy(attempt);
-      setError(
-        "Die Anlage der Fassung konnte nicht bestätigt werden. Prüfe den Beleg oder führe denselben Auftrag erneut aus.",
-      );
+      setError(unconfirmedCopyError);
       return "blocked" as const;
     } finally {
       sceneRequest.current = false;
@@ -778,6 +780,13 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
             {blockedTitleId && !workspace.misplacedTitleIds?.includes(blockedTitleId) && (
               <p role="alert">Speichere den offenen Titelentwurf oder brich die Umbenennung ab.</p>
             )}
+            {tree.some((chapter) => chapter.children.length > 0) && (
+              <ManuscriptSceneFinder
+                chapters={tree}
+                disabled={positionChoiceProps.disabled}
+                onOpen={(id) => void leaveIfSaved(() => setActiveId(id))}
+              />
+            )}
             <div
               inert={changingOutline}
               role="tree"
@@ -829,6 +838,17 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
                   disabled={positionChoiceProps.disabled}
                   confirmDisabled={outlineBusy || workspace.outlineRead === "pending"}
                   onCopy={copyManuscript}
+                  onDismiss={() => {
+                    setUnconfirmedCopy(null);
+                    setError((message) =>
+                      message === unconfirmedCopyError || message === unconfirmedReceiptError
+                        ? null
+                        : message,
+                    );
+                    setSceneNotice("Der Fassungsauftrag wurde beiseitegelegt.");
+                    if (!tree.length || positionChoiceProps.disabled)
+                      outlineHeading.current?.focus();
+                  }}
                   unconfirmed={unconfirmedCopy}
                 />
               </details>

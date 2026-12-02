@@ -197,7 +197,11 @@ wenn sie sehr würdevoll kompiliert.
   öffnen oder im Baum anzeigen. Fehlt der Beleg, bleibt „Fassungsauftrag erneut ausführen“
   verfügbar. Erst diese Aktion darf die Fassung anlegen. Solange die Bestätigung fehlt, fragt
   „Projektübersicht“ vor dem Verlassen nach. „Im Projekt bleiben“ erhält die Möglichkeit zur
-  Wiederholung. Nach dem Schließen des Projekts kannst du im Manuskriptbaum nach der Fassung sehen.
+  Wiederholung. Mit „Auftrag beiseitelegen“ kannst du die Wiederholung im geöffneten Projekt
+  ausdrücklich aufgeben. Eine bereits gespeicherte Fassung bleibt im Manuskript.
+- „Szene finden“ durchsucht die geladenen Kapitel- und Szenentitel lokal. Kapitel- und
+  Szenenposition unterscheiden gleichnamige Treffer. Wähle den gewünschten Treffer und dann
+  „Gefundene Szene öffnen“. Vor dem Wechsel sichert das Studio ausstehende Textänderungen.
 - Sichtbare Speicherzustände und Live-Ansagen für Erfolg oder Fehler.
 - Volltextsuche über SQLite FTS5.
 

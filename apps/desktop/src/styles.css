@@ -293,7 +293,7 @@ footer {
   gap: 0.65rem;
 }
 
-.workspace-title-row dialog {
+:is(.workspace-title-row, .scene-chapter-choice) dialog {
   max-inline-size: min(32rem, calc(100% - 2rem));
   padding: 1.5rem;
   border: 1px solid #879f9c;
@@ -303,15 +303,15 @@ footer {
   overflow-wrap: anywhere;
 }
 
-.workspace-title-row dialog h2 {
+:is(.workspace-title-row, .scene-chapter-choice) dialog h2 {
   margin-block-start: 0;
 }
 
-.workspace-title-row dialog button {
+:is(.workspace-title-row, .scene-chapter-choice) dialog button {
   margin: 0.25rem 0.5rem 0.25rem 0;
 }
 
-.workspace-title-row dialog::backdrop {
+:is(.workspace-title-row, .scene-chapter-choice) dialog::backdrop {
   background: rgb(24 50 53 / 45%);
 }
 
@@ -408,7 +408,8 @@ footer {
   overflow-wrap: anywhere;
 }
 
-.scene-chapter-choice select {
+.scene-chapter-choice select,
+.scene-chapter-choice input[type="search"] {
   width: 100%;
   min-width: 0;
 }

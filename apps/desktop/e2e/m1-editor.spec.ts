@@ -396,6 +396,7 @@ test("Konkurrierende Strukturänderungen verlangen eine neue Auswahl und Löschb
 test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kopie getrennt bearbeiten", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await page.goto("/");
   await page.getByLabel("Projektname").fill("Variantenwerkstatt");
   await page.getByRole("button", { name: "Projekt anlegen" }).click();
@@ -528,6 +529,39 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await expect(editor).toHaveText("Das ursprüngliche Ende.");
   await renamed.locator(".scene-button").nth(1).click();
   await expect(editor).toHaveText("Noch vor dem Wechsel geschrieben.");
+
+  await source.selectOption(originalScene);
+  await title.fill("Weitere Fassung");
+  await page.evaluate(() =>
+    sessionStorage.setItem("kraqel-e2e-lose-manuscript-copy-response", "1"),
+  );
+  await create.click();
+  const putAside = page.getByRole("button", { name: "Auftrag beiseitelegen", exact: true });
+  const decision = page.getByRole("dialog");
+  await putAside.click();
+  await expect(decision.getByRole("button", { name: "Auftrag behalten" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(retryCopy).toBeVisible();
+  await putAside.click();
+  await decision.getByRole("button", { name: "Auftrag beiseitelegen", exact: true }).click();
+  await expect(source).toBeFocused();
+  await expect(source).toHaveValue("");
+  await expect(title).toHaveValue("");
+  await expect(retryCopy).toHaveCount(0);
+  await expect(editor).toHaveText("Noch vor dem Wechsel geschrieben.");
+  await other.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
+  await expect(other.locator(".tree-chapter").first().locator(".scene-button")).toHaveText([
+    "Szene 1",
+    "Szene 2",
+    "Weitere Fassung",
+  ]);
+  await page.getByText("Szene finden", { exact: true }).click();
+  await page.getByRole("searchbox", { name: "Szenen- oder Kapiteltitel" }).fill("szene 1");
+  const matches = page.getByRole("combobox", { name: "Gefundene Szenen" });
+  await matches.selectOption({ label: "2. Neues Ziel · 1. Szene 1" });
+  await page.getByRole("button", { name: "Gefundene Szene öffnen" }).click();
+  await expect(editor).toHaveText("Das ursprüngliche Ende.");
+  await expect(newScene).toHaveClass(/\bactive\b/);
 });
 
 test("Kapitelwechsel einer offenen Szene prüft die Gliederung und erhält den Editor", async ({

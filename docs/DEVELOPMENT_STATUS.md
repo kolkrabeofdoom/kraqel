@@ -1,5 +1,11 @@
 # Entwicklungsstatus
 
+**Studio · Fassungsauftrag beiseitelegen und Szene wiederfinden · 2. Dezember 2026.** Ein
+unbestätigter Kopierauftrag lässt sich nach einer ausdrücklichen Entscheidung im geöffneten Projekt
+beiseitelegen. Bereits angelegte Fassungen bleiben erhalten. Die Titelsuche in der Manuskriptleiste
+verwendet die geladene Gliederung und zeigt Kapitel- und Szenenposition an. Der Editor öffnet den
+gewählten Treffer über denselben Speicherweg wie bei der Auswahl im Baum.
+
 **Studio · Fassungsbeleg lesend prüfen · 2. Dezember 2026.** Bei ausstehender Kopierbestätigung kann
 das Studio den lokalen Beleg zum ursprünglichen Auftrag abfragen. Ein Treffer führt zum aktuellen
 Eintrag. Fehlt der Beleg zum Prüfzeitpunkt, bleibt derselbe Auftrag für die ausdrückliche
