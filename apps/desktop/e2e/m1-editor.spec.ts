@@ -482,6 +482,9 @@ test("Manuskriptfassung prüft die gewählte Vorlage und lässt Original und Kop
   await create.click();
   await other.getByRole("button", { name: "Manuskriptbaum aktualisieren" }).click();
   await expect(other.locator(".tree-chapter").last().locator(".scene-button")).toHaveCount(4);
+  await page.getByRole("button", { name: "Projektübersicht", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Im Projekt bleiben", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Fassungsauftrag erneut ausführen", exact: true }).click();
   await expect(renamed.locator(".scene-button")).toHaveText([
     "Szene 1",

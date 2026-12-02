@@ -146,6 +146,7 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
   const [importing, setImporting] = useState(false);
   const [sceneNotice, setSceneNotice] = useState<string | { text: string; nodeId: EntityId }>("");
   const [unconfirmedCopy, setUnconfirmedCopy] = useState<ManuscriptCopyAttempt | null>(null);
+  const projectExitDialog = useRef<HTMLDialogElement>(null);
   const sceneRequest = useRef(false);
   const sceneActivity = useRef(0);
   const noteSceneActivity = useCallback(() => {
@@ -633,10 +634,40 @@ export function EditorWorkspace({ initialWorkspace, onClose }: EditorWorkspacePr
           <button
             type="button"
             className="secondary project-overview-button"
-            onClick={() => void leaveIfSaved(onClose, true)}
+            onClick={() => {
+              if (projectExitDialog.current) projectExitDialog.current.showModal();
+              else void leaveIfSaved(onClose, true);
+            }}
           >
             Projektübersicht
           </button>
+          {unconfirmedCopy && (
+            <dialog
+              ref={projectExitDialog}
+              aria-labelledby="pending-copy-exit-title"
+              aria-describedby="pending-copy-exit-description"
+            >
+              <h2 id="pending-copy-exit-title">Projekt mit unbestätigter Fassung verlassen?</h2>
+              <p id="pending-copy-exit-description">
+                Für „{unconfirmedCopy.title}“ fehlt die Bestätigung. Solange das Projekt geöffnet
+                ist, kannst du denselben Auftrag erneut ausführen. Nach dem Wechsel zur Übersicht
+                kannst du die Fassung beim nächsten Öffnen im Manuskriptbaum suchen.
+              </p>
+              <button type="button" onClick={() => projectExitDialog.current?.close()}>
+                Im Projekt bleiben
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  projectExitDialog.current?.close();
+                  void leaveIfSaved(onClose, true);
+                }}
+              >
+                Zur Projektübersicht wechseln
+              </button>
+            </dialog>
+          )}
         </div>
         <nav aria-label="Projektbereiche" className="workspace-navigation">
           {navigationGroups.map((group) => (
