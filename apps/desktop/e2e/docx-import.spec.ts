@@ -18,6 +18,12 @@ test("DOCX-Import erklärt Grenzen, erhält Formatierungen und behandelt Abbruch
   await page.getByRole("button", { name: "DOCX-Import abbrechen" }).click();
   await expect(chapter.locator(".scene-row")).toHaveCount(1);
 
+  await action.click();
+  await expect(page.getByText("Zielkapitel: Kapitel 1")).toBeVisible();
+  await page.getByRole("button", { name: "Story-Bibel", exact: true }).click();
+  await page.getByRole("button", { name: "Manuskript", exact: true }).click();
+  await expect(select).toHaveCount(0);
+
   await page.evaluate(() => localStorage.setItem("kraqel-e2e-docx-import", "cancel"));
   await action.click();
   await select.click();
@@ -41,6 +47,13 @@ test("DOCX-Import erklärt Grenzen, erhält Formatierungen und behandelt Abbruch
   await expect(chapter.locator(".scene-row")).toHaveCount(2);
   await page.reload();
   await page.getByRole("button", { name: "DOCX-Importprobe Öffnen" }).click();
+  await expect(page.getByRole("textbox", { name: "Text von Szene 1" })).toBeVisible();
+  await action.click();
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-fail-scene-read", "1"));
   await chapter.getByRole("button", { name: "DOCX-Probe", exact: true }).click();
+  await expect(select).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText("Die Szene konnte nicht geladen werden.");
+  await expect(page.getByRole("textbox", { name: /^Text von / })).toHaveCount(0);
+  await page.getByRole("button", { name: "Szene erneut laden" }).click();
   await expect(editor).toContainText("Importiertes DOCX");
 });

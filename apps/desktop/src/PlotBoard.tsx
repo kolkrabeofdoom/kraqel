@@ -1,11 +1,13 @@
 import type {
   EntityId,
   PlotBoard as PlotBoardData,
+  PlotCard,
   PlotStatus,
   ProjectId,
   StoryEntity,
 } from "@kraqel/domain";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DeleteConfirmation } from "./DeleteConfirmation";
 import {
   createStoryline,
   deleteStoryline,
@@ -28,7 +30,41 @@ export function PlotBoard({
   const [color, setColor] = useState("#0c7772");
   const [dragging, setDragging] = useState<EntityId | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const refresh = async () => setBoard(await getPlotBoard(projectId));
+  const [pending, setPending] = useState<"create" | "edit" | null>(null);
+  const [needsReload, setNeedsReload] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const locked = !board || pending !== null || needsReload;
+
+  const reload = async () => {
+    try {
+      setBoard(await getPlotBoard(projectId));
+      setNeedsReload(false);
+      setError(null);
+    } catch {
+      setNeedsReload(true);
+      setError(
+        "Das Plotboard konnte nicht aktualisiert werden. Lade es vor der nächsten Änderung neu.",
+      );
+    }
+  };
+
+  const write = async (
+    action: "create" | "edit",
+    operation: () => Promise<void>,
+    message: string,
+  ) => {
+    if (locked) return;
+    setPending(action);
+    setError(null);
+    try {
+      await operation();
+      await reload();
+    } catch {
+      setError(message);
+    } finally {
+      setPending(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -47,13 +83,27 @@ export function PlotBoard({
 
   const addStoryline = async (event: FormEvent) => {
     event.preventDefault();
-    try {
-      await createStoryline(projectId, name, color);
-      setName("");
-      await refresh();
-    } catch {
-      setError("Der Handlungsstrang konnte nicht angelegt werden.");
-    }
+    await write(
+      "create",
+      async () => {
+        await createStoryline(projectId, name, color);
+        setName("");
+      },
+      "Der Handlungsstrang konnte nicht angelegt werden.",
+    );
+  };
+
+  const editCard = (
+    card: PlotCard,
+    changes: Partial<Pick<PlotCard, "status" | "storylineId" | "povEntityId">>,
+  ) => {
+    const next = { ...card, ...changes };
+    return write(
+      "edit",
+      () =>
+        updatePlotCard(projectId, next.documentId, next.status, next.storylineId, next.povEntityId),
+      "Die Kartenmetadaten konnten nicht gespeichert werden.",
+    );
   };
 
   const reorder = async (source: EntityId, target: EntityId) => {
@@ -63,12 +113,11 @@ export function PlotBoard({
     const to = ids.indexOf(target);
     if (from < 0 || to < 0) return;
     ids.splice(to, 0, ids.splice(from, 1)[0]!);
-    try {
-      await reorderPlotCards(projectId, ids);
-      await refresh();
-    } catch {
-      setError("Die Kartenreihenfolge konnte nicht gespeichert werden.");
-    }
+    await write(
+      "edit",
+      () => reorderPlotCards(projectId, ids),
+      "Die Kartenreihenfolge konnte nicht gespeichert werden.",
+    );
   };
 
   const move = async (id: EntityId, delta: number) => {
@@ -88,6 +137,8 @@ export function PlotBoard({
         <form className="inline-form" onSubmit={(event) => void addStoryline(event)}>
           <label htmlFor="storyline-name">Handlungsstrang</label>
           <input
+            ref={nameInput}
+            readOnly={pending === "create"}
             id="storyline-name"
             value={name}
             maxLength={120}
@@ -96,17 +147,38 @@ export function PlotBoard({
           />
           <label htmlFor="storyline-color">Farbe</label>
           <input
+            disabled={pending === "create"}
             id="storyline-color"
             type="color"
             value={color}
             onChange={(event) => setColor(event.currentTarget.value)}
           />
-          <button type="submit" className="compact">
+          <button type="submit" className="compact" aria-disabled={locked}>
             + Strang
           </button>
         </form>
       </header>
-      {error ? <p className="error-banner">{error}</p> : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {needsReload && (
+        <button
+          type="button"
+          disabled={pending !== null}
+          onClick={async () => {
+            setPending("edit");
+            try {
+              await reload();
+            } finally {
+              setPending(null);
+            }
+          }}
+        >
+          Plotboard neu laden
+        </button>
+      )}
       {board ? (
         <>
           <ul className="storyline-legend" aria-label="Handlungsstränge">
@@ -114,18 +186,24 @@ export function PlotBoard({
               <li key={line.id}>
                 <span className="color-dot" style={{ background: line.color }} />
                 {line.name}
-                <button
-                  type="button"
-                  className="secondary compact"
-                  aria-label={`${line.name} löschen`}
-                  onClick={() =>
-                    void deleteStoryline(projectId, line.id)
-                      .then(refresh)
-                      .catch(() => setError("Der Handlungsstrang konnte nicht gelöscht werden."))
-                  }
-                >
-                  ×
-                </button>
+                <DeleteConfirmation
+                  label="Löschen"
+                  ariaLabel={`${line.name} löschen`}
+                  confirmLabel="Strang löschen"
+                  confirmAriaLabel={`${line.name} endgültig löschen`}
+                  busy={locked}
+                  onConfirm={async () => {
+                    const trigger = document.activeElement;
+                    await write(
+                      "edit",
+                      async () => {
+                        await deleteStoryline(projectId, line.id);
+                        if (document.activeElement === trigger) nameInput.current?.focus();
+                      },
+                      "Der Handlungsstrang konnte nicht gelöscht werden.",
+                    );
+                  }}
+                />
               </li>
             ))}
           </ul>
@@ -134,7 +212,7 @@ export function PlotBoard({
               <article
                 key={card.documentId}
                 className="plot-card"
-                draggable
+                draggable={!locked}
                 onDragStart={() => setDragging(card.documentId)}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={() => {
@@ -157,15 +235,10 @@ export function PlotBoard({
                 <label>
                   Status
                   <select
+                    disabled={locked}
                     value={card.status}
                     onChange={(event) =>
-                      void updatePlotCard(
-                        projectId,
-                        card.documentId,
-                        event.currentTarget.value as PlotStatus,
-                        card.storylineId,
-                        card.povEntityId,
-                      ).then(refresh)
+                      void editCard(card, { status: event.currentTarget.value as PlotStatus })
                     }
                   >
                     <option value="planned">Geplant</option>
@@ -177,15 +250,12 @@ export function PlotBoard({
                 <label>
                   Handlungsstrang
                   <select
+                    disabled={locked}
                     value={card.storylineId ?? ""}
                     onChange={(event) =>
-                      void updatePlotCard(
-                        projectId,
-                        card.documentId,
-                        card.status,
-                        (event.currentTarget.value || null) as EntityId | null,
-                        card.povEntityId,
-                      ).then(refresh)
+                      void editCard(card, {
+                        storylineId: (event.currentTarget.value || null) as EntityId | null,
+                      })
                     }
                   >
                     <option value="">Ohne</option>
@@ -199,15 +269,12 @@ export function PlotBoard({
                 <label>
                   POV
                   <select
+                    disabled={locked}
                     value={card.povEntityId ?? ""}
                     onChange={(event) =>
-                      void updatePlotCard(
-                        projectId,
-                        card.documentId,
-                        card.status,
-                        card.storylineId,
-                        (event.currentTarget.value || null) as EntityId | null,
-                      ).then(refresh)
+                      void editCard(card, {
+                        povEntityId: (event.currentTarget.value || null) as EntityId | null,
+                      })
                     }
                   >
                     <option value="">Ohne</option>
@@ -222,7 +289,7 @@ export function PlotBoard({
                   <button
                     type="button"
                     className="secondary compact"
-                    disabled={index === 0}
+                    disabled={locked || index === 0}
                     onClick={() => void move(card.documentId, -1)}
                   >
                     Nach links
@@ -230,7 +297,7 @@ export function PlotBoard({
                   <button
                     type="button"
                     className="secondary compact"
-                    disabled={index === board.cards.length - 1}
+                    disabled={locked || index === board.cards.length - 1}
                     onClick={() => void move(card.documentId, 1)}
                   >
                     Nach rechts

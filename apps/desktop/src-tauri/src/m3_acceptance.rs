@@ -989,6 +989,7 @@ fn integrated_m3_corpus_preserves_backlinks_through_backup_and_two_imports() {
         &app,
         request_id,
         RenameDocumentRequest {
+            expected_parent_id: None,
             project_id: c.project.clone(),
             document_id: c.scene.clone(),
             expected_title: "Szene 1".into(),

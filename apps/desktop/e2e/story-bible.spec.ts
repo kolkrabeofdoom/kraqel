@@ -54,11 +54,46 @@ test("Story-Bibel verbindet Suche, gerichtete Beziehung und Szenen-Rückverweis"
   await expect(backlink).toBeVisible();
   await backlink.click();
 
-  await expect(page.getByRole("button", { name: "Manuskript" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Manuskript", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await expect(page.getByRole("textbox", { name: "Text von Szene 1" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Story-Bibel", exact: true }).click();
+  await entityList.getByRole("button", { name: /Archiv der Möwen/ }).click();
+  const editName = page.locator(".entity-edit-form").getByLabel("Name", { exact: true });
+  await editName.fill("Archiv am Kai");
+  await page.evaluate(() => sessionStorage.setItem("kraqel-e2e-hold-story-update", "1"));
+  await page.getByRole("button", { name: "Eintrag speichern" }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("kraqel-e2e-hold-story-update")))
+    .toBe("ready");
+  await entityList.getByRole("button", { name: /Mara/ }).click();
+  await expect(editName).toHaveValue("Mara");
+  await page.getByPlaceholder("Wert").fill("Entwurf nach Auswahlwechsel");
+  await page.evaluate(() => {
+    sessionStorage.removeItem("kraqel-e2e-hold-story-update");
+    window.dispatchEvent(new Event("kraqel-e2e-release-story-update"));
+  });
+  await expect(entityList.getByRole("button", { name: /Archiv am Kai/ })).toBeVisible();
+  await expect(editName).toHaveValue("Mara");
+  await expect(page.getByPlaceholder("Wert")).toHaveValue("Entwurf nach Auswahlwechsel");
+  const relations = page.getByRole("region", { name: "Beziehungen" });
+  await relations.getByRole("button", { name: "Entfernen", exact: true }).press("Enter");
+  await relations
+    .getByRole("button", { name: "Beziehung „bewacht“ zu „Archiv am Kai“ entfernen" })
+    .press("Enter");
+  await expect(relations.getByRole("heading", { name: "Beziehungen" })).toBeFocused();
+  await expect(relations.getByText("bewacht", { exact: true })).toHaveCount(0);
+  await page
+    .locator(".entity-edit-form")
+    .getByRole("button", { name: "Löschen", exact: true })
+    .press("Enter");
+  await page.getByRole("button", { name: "„Mara“ samt Beziehungen löschen" }).press("Enter");
+  await expect(search).toBeFocused();
+  await expect(entityList.getByRole("button", { name: /Mara/ })).toHaveCount(0);
+  await expect(entityList.getByRole("button", { name: /Archiv am Kai/ })).toBeVisible();
 });
 
 test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten Eintrag", async ({
@@ -120,8 +155,26 @@ test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten 
     "Rolle: „Navigatorin“ bleibt statt „Späherin“",
   );
 
-  page.once("dialog", (dialog) => dialog.accept());
+  const merge = page.getByRole("button", { name: "Dublette in „Mara“ zusammenführen" });
+  const role = page.getByPlaceholder("Wert").first();
+  await role.fill("Steuerfrau");
+  await expect(merge).toBeDisabled();
+  await expect(
+    page.getByText("Speichere die Änderungen am geöffneten Eintrag", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Eintrag speichern" }).click();
+  await expect(merge).toBeEnabled();
+  await expect(page.locator(".merge-preview")).toContainText("„Steuerfrau“ bleibt");
   await page.getByRole("button", { name: "Dublette in „Mara“ zusammenführen" }).click();
+  const finalize = page.getByRole("button", {
+    name: "„Mara doppelt“ in „Mara“ übernehmen und Dublette löschen",
+  });
+  const cancel = page.getByRole("button", { name: "Abbrechen", exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.press("Escape");
+  await expect(entityList.getByRole("button", { name: /Mara doppelt/ })).toBeVisible();
+  await page.getByRole("button", { name: "Dublette in „Mara“ zusammenführen" }).press("Enter");
+  await finalize.press("Enter");
 
   await expect(page.getByRole("status")).toContainText(
     "„Mara doppelt“ wurde in „Mara“ zusammengeführt.",
@@ -129,7 +182,7 @@ test("Story-Bibel führt ein Dublett samt Referenzen bewusst in den geöffneten 
   await expect(page.getByText("2 Einträge", { exact: true })).toBeVisible();
   await expect(entityList.getByRole("button", { name: /Mara doppelt/ })).toHaveCount(0);
   await expect(page.getByLabel("Eigenschaftsname").nth(1)).toHaveValue("Herkunft");
-  await expect(page.getByPlaceholder("Wert").first()).toHaveValue("Navigatorin");
+  await expect(page.getByPlaceholder("Wert").first()).toHaveValue("Steuerfrau");
   await expect(page.locator(".relation-list")).toContainText("Mara → bewacht → Archiv");
   await expect(page.locator(".backlink-list")).toContainText("Szene 1");
 

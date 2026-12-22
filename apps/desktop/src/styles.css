@@ -43,11 +43,12 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled, [aria-disabled="true"]) {
   background: #075e5a;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -205,7 +206,19 @@ h2 {
   font-size: 0.8rem;
 }
 
-.project-list .project-delete {
+.delete-confirmation {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.project-list .delete-confirmation {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.project-list .delete-confirmation button {
   align-self: end;
   width: auto;
   min-width: 6.25rem;
@@ -278,6 +291,28 @@ footer {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+}
+
+:is(.workspace-title-row, .scene-chapter-choice) dialog {
+  max-inline-size: min(32rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid #879f9c;
+  border-radius: 0.8rem;
+  color: #183235;
+  background: #fffdf5;
+  overflow-wrap: anywhere;
+}
+
+:is(.workspace-title-row, .scene-chapter-choice) dialog h2 {
+  margin-block-start: 0;
+}
+
+:is(.workspace-title-row, .scene-chapter-choice) dialog button {
+  margin: 0.25rem 0.5rem 0.25rem 0;
+}
+
+:is(.workspace-title-row, .scene-chapter-choice) dialog::backdrop {
+  background: rgb(24 50 53 / 45%);
 }
 
 .project-overview-button {
@@ -355,6 +390,30 @@ footer {
   gap: 0.75rem;
 }
 
+.chapter-position {
+  margin-top: 1rem;
+}
+
+.chapter-position summary {
+  cursor: pointer;
+}
+
+.scene-chapter-choice {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.scene-chapter-choice label {
+  overflow-wrap: anywhere;
+}
+
+.scene-chapter-choice select,
+.scene-chapter-choice input[type="search"] {
+  width: 100%;
+  min-width: 0;
+}
+
 .sidebar-heading h2 {
   margin: 0;
   font-size: 1.45rem;
@@ -416,9 +475,20 @@ button.icon-button {
 }
 
 .tree-node-actions button.compact,
+.tree-node-actions .delete-confirmation button,
 .tree-node-actions button.icon-button {
   padding: 0.25rem 0.4rem;
   font-size: 0.66rem;
+}
+
+.chapter-row:has(> .tree-node-edit) {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.chapter-row > .tree-node-edit {
+  flex: 0 0 100%;
+  min-width: 0;
 }
 
 .tree-node-edit {
@@ -434,8 +504,13 @@ button.icon-button {
   width: 100%;
 }
 
-.tree-node-edit label {
+.tree-node-edit label,
+.tree-title-conflict {
   grid-column: 1 / -1;
+}
+
+.tree-title-conflict {
+  overflow-wrap: anywhere;
 }
 
 button.scene-button {
@@ -967,6 +1042,10 @@ button.scene-button.active {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+}
+
+.screenplay-chapter-choice {
+  grid-column: 1 / -1;
 }
 
 .checkbox-grid input {
@@ -1591,6 +1670,40 @@ button.scene-button.active {
   color: #0c7772;
 }
 
+.manuscript-passage-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.65rem;
+}
+
+.manuscript-passage-navigation [role="status"] {
+  margin: 0;
+}
+
+.manuscript-passage-navigation details[open] {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.manuscript-passage-navigation details label {
+  display: grid;
+  gap: 0.3rem;
+  max-inline-size: 32rem;
+  margin-block: 0.5rem;
+}
+
+.manuscript-passage-navigation input {
+  width: 100%;
+  min-width: 0;
+}
+
+.ProseMirror::highlight(kraqel-passage) {
+  color: #183235;
+  background-color: #ffe091;
+}
+
 .editor-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1632,6 +1745,49 @@ button.scene-button.active {
 
 .ProseMirror > :first-child {
   margin-top: 0;
+}
+
+.screenplay-controls,
+.screenplay-roles {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.screenplay-controls {
+  padding: 0.5rem 0.75rem;
+  border-inline: 1px solid rgba(50, 87, 84, 0.2);
+}
+.screenplay-controls section,
+.screenplay-controls p {
+  flex-basis: 100%;
+}
+.screenplay-controls ol {
+  max-height: 18rem;
+  overflow: auto;
+}
+.screenplay-controls li {
+  overflow-wrap: anywhere;
+  padding-block: 0.25rem;
+}
+.screenplay-controls li > span {
+  display: block;
+}
+.ProseMirror [data-kraqel-role] {
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+.ProseMirror [data-kraqel-role="character"] {
+  margin-inline-start: 35%;
+}
+.ProseMirror [data-kraqel-role="parenthetical"] {
+  margin-inline: 26% 16%;
+}
+.ProseMirror [data-kraqel-role="dialogue"] {
+  margin-inline: 16%;
+}
+.ProseMirror [data-kraqel-role="transition"] {
+  text-align: right;
 }
 
 @media (max-width: 760px) {
